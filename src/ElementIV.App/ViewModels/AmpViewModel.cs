@@ -112,7 +112,7 @@ public sealed class AmpViewModel : Observable
     public string OutText => _state.Link switch
     {
         Link.NotFound => "Is it switched on and plugged in by USB? The widget keeps looking.",
-        Link.Busy => "Only one app can talk to the amp at a time. Close JDS Labs Core and the widget reconnects by itself.",
+        Link.Busy => "Only one app can talk to the amp at a time. Close JDS Labs Core or the Stream Deck app and the widget reconnects by itself.",
         Link.NoReply => "It is connected but silent. Switching it off and on usually helps.",
         _ => "",
     };
@@ -228,6 +228,13 @@ public sealed class AmpViewModel : Observable
         Noticed?.Invoke(notice);
     }
 
+    /// <summary>
+    /// The user has turned to the app: the panel opened, the pointer came onto the widget. The amp
+    /// never says when something was changed on its own knob or by another program, so this is
+    /// when it is asked. Readings that are still fresh are not asked for again.
+    /// </summary>
+    public void Attend() => Fire(_amp.Refresh());
+
     /// <summary>A click of − or +.</summary>
     public void Turn(double notches)
     {
@@ -256,7 +263,7 @@ public sealed class AmpViewModel : Observable
     private void EndMove()
     {
         Target = null;
-        if (_state.VolumeDb is { } level) Fire(_amp.MoveTo(level));
+        Fire(_amp.Hold());
     }
 
     private void MoveTo(double fraction)
@@ -269,10 +276,12 @@ public sealed class AmpViewModel : Observable
     private void Apply(AmpState state)
     {
         _state = state;
-        if (!Profiles.Select(p => (p.Id, p.Name)).SequenceEqual(state.Profiles.Select(p => (p.Id, p.Name))))
+        // The amp keeps EQ profiles for each output; the ones to choose from are those of the output that is live.
+        var profiles = state.Profiles.Where(profile => profile.For is null || profile.For == state.Output).ToList();
+        if (!Profiles.Select(p => (p.Id, p.Name)).SequenceEqual(profiles.Select(p => (p.Id, p.Name))))
         {
             Profiles.Clear();
-            foreach (var profile in state.Profiles) Profiles.Add(new ProfileItem(profile, new Command(() => Fire(_amp.ActivateProfile(profile.Id)))));
+            foreach (var profile in profiles) Profiles.Add(new ProfileItem(profile, new Command(() => Fire(_amp.ActivateProfile(profile.Id)))));
         }
         foreach (var profile in Profiles) profile.IsActive = profile.Id == state.ActiveProfile;
         foreach (var mode in Modes) mode.IsActive = mode.Mode.Matches(state);

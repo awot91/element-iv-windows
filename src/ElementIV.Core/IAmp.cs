@@ -29,6 +29,9 @@ public interface IAmp : IAsyncDisposable
     /// <summary>Moves the live output to a level, down at once and up at a pace that leaves time to let go. A newer target replaces an older one.</summary>
     Task MoveTo(double targetDb);
 
+    /// <summary>Ends a rise where it is: the pointer has let go. A step that is already on its way to the amp still lands.</summary>
+    Task Hold();
+
     Task SetMuted(bool muted);
 
     Task Select(Output output);

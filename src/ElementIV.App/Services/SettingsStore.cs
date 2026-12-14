@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ElementIV.Serial;
 
 namespace ElementIV.App;
 
@@ -13,6 +14,8 @@ public sealed class SettingsStore(string path)
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ElementIV", "settings.json");
 
     public string FilePath => path;
+
+    private readonly object _gate = new(); // the user interface and the amp's own thread both write here
 
     public Settings Current { get; private set; } = new();
 
@@ -35,13 +38,22 @@ public sealed class SettingsStore(string path)
 
     public void Update(Func<Settings, Settings> change)
     {
-        var next = change(Current);
-        if (next == Current) return;
-        Current = next;
-        Save();
+        lock (_gate)
+        {
+            var next = change(Current);
+            if (next == Current) return;
+            Current = next;
+            Save();
+        }
     }
 
+    /// <summary>Returns when the settings are in the file, or when it is clear that they cannot be written now.</summary>
     public void Save()
+    {
+        lock (_gate) Write();
+    }
+
+    private void Write()
     {
         try
         {
@@ -61,4 +73,12 @@ public sealed class SettingsStore(string path)
         try { File.Move(path, path + ".unreadable", overwrite: true); }
         catch (Exception problem) when (problem is IOException or UnauthorizedAccessException) { }
     }
+}
+
+/// <summary>The amp's memory, kept in the settings file with everything else.</summary>
+public sealed class SettingsAmpMemory(SettingsStore store) : IAmpMemory
+{
+    public AmpMemory Load() => store.Current.Amp;
+
+    public void Save(AmpMemory memory) => store.Update(settings => settings with { Amp = memory });
 }

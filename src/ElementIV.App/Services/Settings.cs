@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using ElementIV.Serial;
 
 namespace ElementIV.App;
 
@@ -24,17 +25,14 @@ public sealed record Settings
 
     public Limits Limits { get; init; } = new();
 
-    public IReadOnlyList<Mode> Modes { get; init; } = ExampleModes;
+    /// <summary>The user's own modes. There are none until they add one.</summary>
+    public IReadOnlyList<Mode> Modes { get; init; } = [];
 
-    /// <summary>What the Modes row holds until the user has set up their own.</summary>
-    public static IReadOnlyList<Mode> ExampleModes { get; } =
-    [
-        new() { Name = "Game", Symbol = ModeSymbol.Game, Input = Input.Optical, Output = Output.Speakers },
-        new() { Name = "Music", Symbol = ModeSymbol.Music, Input = Input.Usb, Output = Output.Headphones, Loudness = Switch.Off },
-        new() { Name = "PC", Symbol = ModeSymbol.Pc, Input = Input.Usb, Output = Output.Speakers },
-        new() { Name = "Movies", Symbol = ModeSymbol.Movies, Input = Input.Optical, Output = Output.Speakers, Loudness = Switch.On },
-        new() { Name = "Night", Symbol = ModeSymbol.Night, Output = Output.Headphones, VolumeDb = -45, Loudness = Switch.On, Led = Switch.Off },
-    ];
+    /// <summary>"auto" finds the amp among the serial ports; a port's name (COM7) is taken at its word.</summary>
+    public string Port { get; init; } = "auto";
+
+    /// <summary>What has to be remembered about the amp itself: see <see cref="AmpMemory"/>.</summary>
+    public AmpMemory Amp { get; init; } = new();
 }
 
 /// <summary>
@@ -49,6 +47,20 @@ internal sealed class SettingsFile
 {
     private static readonly Settings Default = new();
 
+    /// <summary>
+    /// The 0.1.0 preview came with five example modes and wrote them into its file with everything
+    /// else. Nobody made those, so a file from the preview that holds exactly them is read as
+    /// holding none. A file from the preview is one that names no port.
+    /// </summary>
+    private static readonly Mode[] PreviewExamples =
+    [
+        new() { Name = "Game", Symbol = ModeSymbol.Game, Input = ElementIV.Input.Optical, Output = ElementIV.Output.Speakers },
+        new() { Name = "Music", Symbol = ModeSymbol.Music, Input = ElementIV.Input.Usb, Output = ElementIV.Output.Headphones, Loudness = Switch.Off },
+        new() { Name = "PC", Symbol = ModeSymbol.Pc, Input = ElementIV.Input.Usb, Output = ElementIV.Output.Speakers },
+        new() { Name = "Movies", Symbol = ModeSymbol.Movies, Input = ElementIV.Input.Optical, Output = ElementIV.Output.Speakers, Loudness = Switch.On },
+        new() { Name = "Night", Symbol = ModeSymbol.Night, Output = ElementIV.Output.Headphones, VolumeDb = -45, Loudness = Switch.On, Led = Switch.Off },
+    ];
+
     public bool WidgetShown { get; set; } = Default.WidgetShown;
     public bool Expanded { get; set; } = Default.Expanded;
     public int? WidgetX { get; set; }
@@ -58,6 +70,8 @@ internal sealed class SettingsFile
     public bool ToldAboutTray { get; set; }
     public LimitsFile? Limits { get; set; }
     public List<ModeFile?>? Modes { get; set; }
+    public string? Port { get; set; }
+    public AmpFile? Amp { get; set; }
 
     public static SettingsFile From(Settings settings) => new()
     {
@@ -66,15 +80,52 @@ internal sealed class SettingsFile
         ToldAboutTray = settings.ToldAboutTray,
         Limits = LimitsFile.From(settings.Limits),
         Modes = [.. settings.Modes.Select(ModeFile.From)],
+        Port = settings.Port,
+        Amp = AmpFile.From(settings.Amp),
     };
 
-    public Settings ToSettings() => new()
+    public Settings ToSettings()
     {
-        WidgetShown = WidgetShown, Expanded = Expanded,
-        WidgetX = WidgetX, WidgetY = WidgetY, PillX = PillX, PillY = PillY,
-        ToldAboutTray = ToldAboutTray,
-        Limits = (Limits ?? new LimitsFile()).ToLimits(),
-        Modes = Modes is null ? Default.Modes : [.. Modes.OfType<ModeFile>().Select(mode => mode.ToMode())],
+        IReadOnlyList<Mode> modes = Modes is null ? [] : [.. Modes.OfType<ModeFile>().Select(mode => mode.ToMode())];
+        if (Port is null && modes.SequenceEqual(PreviewExamples)) modes = [];
+        return new()
+        {
+            WidgetShown = WidgetShown, Expanded = Expanded,
+            WidgetX = WidgetX, WidgetY = WidgetY, PillX = PillX, PillY = PillY,
+            ToldAboutTray = ToldAboutTray,
+            Limits = (Limits ?? new LimitsFile()).ToLimits(),
+            Modes = modes,
+            Port = string.IsNullOrWhiteSpace(Port) ? Default.Port : Port.Trim(),
+            Amp = (Amp ?? new AmpFile()).ToMemory(),
+        };
+    }
+}
+
+internal sealed class AmpFile
+{
+    public double? HeadphonesOffsetBeforeMute { get; set; }
+    public double? SpeakersOffsetBeforeMute { get; set; }
+    public string? LedOnMode { get; set; }
+    public string? TestedFirmware { get; set; }
+    // What the self-test found. Nothing here: it has not run yet.
+    public bool? PartialUpdates { get; set; }
+    public ValueForm? ValueForm { get; set; }
+    public bool? Audition { get; set; }
+
+    public static AmpFile From(AmpMemory memory) => new()
+    {
+        HeadphonesOffsetBeforeMute = memory.HeadphonesOffsetBeforeMute, SpeakersOffsetBeforeMute = memory.SpeakersOffsetBeforeMute,
+        LedOnMode = memory.LedOnMode, TestedFirmware = memory.TestedFirmware,
+        PartialUpdates = memory.Capabilities?.PartialUpdates, ValueForm = memory.Capabilities?.ValueForm, Audition = memory.Capabilities?.Audition,
+    };
+
+    public AmpMemory ToMemory() => new()
+    {
+        HeadphonesOffsetBeforeMute = HeadphonesOffsetBeforeMute, SpeakersOffsetBeforeMute = SpeakersOffsetBeforeMute,
+        LedOnMode = LedOnMode, TestedFirmware = TestedFirmware,
+        Capabilities = PartialUpdates is { } partial
+            ? new Capabilities { PartialUpdates = partial, ValueForm = ValueForm ?? Serial.ValueForm.Bare, Audition = Audition ?? true }
+            : null,
     };
 }
 
@@ -106,6 +157,7 @@ internal sealed class ModeFile
     public ModeSymbol Symbol { get; set; }
     public Input? Input { get; set; }
     public Output? Output { get; set; }
+    [JsonConverter(typeof(TextOrNumber))]
     public string? ProfileId { get; set; }
     public double? VolumeDb { get; set; }
     public Switch Loudness { get; set; }
@@ -123,6 +175,22 @@ internal sealed class ModeFile
         Name = Name ?? "", Symbol = Symbol, Input = Input, Output = Output, ProfileId = ProfileId,
         VolumeDb = VolumeDb, Loudness = Loudness, Crossfeed = Crossfeed, Led = Led,
     };
+}
+
+/// <summary>
+/// An EQ profile's ID is a number on the amp and text in the app. Somebody who writes a mode
+/// into the file by hand may put either, and a file that cannot be read is set aside whole.
+/// </summary>
+internal sealed class TextOrNumber : JsonConverter<string?>
+{
+    public override string? Read(ref System.Text.Json.Utf8JsonReader reader, Type type, System.Text.Json.JsonSerializerOptions options) => reader.TokenType switch
+    {
+        System.Text.Json.JsonTokenType.String => reader.GetString(),
+        System.Text.Json.JsonTokenType.Number when reader.TryGetInt64(out var whole) => whole.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        _ => throw new System.Text.Json.JsonException("An EQ profile's ID is its number on the amp."),
+    };
+
+    public override void Write(System.Text.Json.Utf8JsonWriter writer, string? value, System.Text.Json.JsonSerializerOptions options) => writer.WriteStringValue(value);
 }
 
 // Written out by the compiler rather than found by reflection at run time, which keeps the app

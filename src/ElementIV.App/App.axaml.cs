@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
+using ElementIV.Serial;
 
 namespace ElementIV.App;
 
@@ -24,7 +25,11 @@ public partial class App : Application
     {
         var store = new SettingsStore(SettingsStore.DefaultPath);
         store.Load();
-        var amp = new DemoAmp(); // the Element IV itself takes this place once its serial protocol is ported
+        // The Element IV on its serial port. Started with --simulate, the app drives an amp that
+        // exists only in memory instead, for trying it without one.
+        IAmp amp = desktop.Args?.Contains("--simulate") == true
+            ? new DemoAmp()
+            : new ElementAmp(new SystemSerialDriver(), new SettingsAmpMemory(store), log: AmpLog.Write) { Port = store.Current.Port };
         IStartup startup = OperatingSystem.IsWindows() && Environment.ProcessPath is { } exe ? new WindowsStartup(exe) : new NoStartup();
         var shell = new Shell(amp, store, startup);
 

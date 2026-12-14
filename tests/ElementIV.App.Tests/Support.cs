@@ -15,11 +15,13 @@ internal sealed class Rig : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "element-iv-tests", Guid.NewGuid().ToString("N"));
 
-    public Rig(Settings? settings = null, bool connected = true)
+    public Rig(Settings? settings = null, bool connected = true, bool modes = true)
     {
         Amp = new DemoAmp { Latency = TimeSpan.Zero, RisePause = TimeSpan.Zero };
         Store = new SettingsStore(Path.Combine(_folder, "settings.json"));
         if (settings is not null) Store.Update(_ => settings);
+        // The app comes without modes. Most tests start from somebody who has set some up.
+        if (modes && Store.Current.Modes.Count == 0) Store.Update(current => current with { Modes = Samples.Modes });
         Shell = new Shell(Amp, Store, Startup, Clock);
         if (connected) Amp.Start();
         Settle();
@@ -56,6 +58,19 @@ internal sealed class Rig : IDisposable
         Settle();
         try { Directory.Delete(_folder, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
+}
+
+/// <summary>Modes as somebody might have set them up for a PC on USB and a console on optical.</summary>
+internal static class Samples
+{
+    public static IReadOnlyList<Mode> Modes { get; } =
+    [
+        new() { Name = "Game", Symbol = ModeSymbol.Game, Input = Input.Optical, Output = Output.Speakers },
+        new() { Name = "Music", Symbol = ModeSymbol.Music, Input = Input.Usb, Output = Output.Headphones, Loudness = Switch.Off },
+        new() { Name = "PC", Symbol = ModeSymbol.Pc, Input = Input.Usb, Output = Output.Speakers },
+        new() { Name = "Movies", Symbol = ModeSymbol.Movies, Input = Input.Optical, Output = Output.Speakers, Loudness = Switch.On },
+        new() { Name = "Night", Symbol = ModeSymbol.Night, Output = Output.Headphones, VolumeDb = -45, Loudness = Switch.On, Led = Switch.Off },
+    ];
 }
 
 internal sealed class FakeStartup : IStartup

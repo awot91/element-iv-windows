@@ -218,7 +218,10 @@ public class DemoAmpTests
         await amp.Nudge(-28); // −60
         var up = amp.MoveTo(0);
         await Task.Delay(70, TestContext.Current.CancellationToken);
-        await amp.MoveTo(-50); // down at once; the rise is over
+        await amp.Hold();
+        var heldAt = amp.State.VolumeDb!.Value;
+        Assert.InRange(heldAt, -60, -1); // let go on the way up: it stops where it is
+        await amp.MoveTo(-50); // a newer target, whichever way, replaces what there was
         await up;
         Assert.Equal(-50, amp.State.VolumeDb);
 

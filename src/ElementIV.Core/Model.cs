@@ -20,7 +20,8 @@ public enum Link
 }
 
 /// <summary>An EQ profile stored on the amp.</summary>
-public sealed record EqProfile(string Id, string Name);
+/// <param name="For">The output it belongs to; the amp keeps one active profile for each. Null: for whichever is live.</param>
+public sealed record EqProfile(string Id, string Name, Output? For = null);
 
 /// <summary>
 /// Everything the app shows, as last read from the amp. Loudness, crossfeed and mute belong to an

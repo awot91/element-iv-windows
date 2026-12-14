@@ -3,9 +3,9 @@
 A small Windows app for the JDS Labs Element IV: volume, mute, output, input, DAC filter, loudness,
 crossfeed, LED, EQ profiles and modes, from a floating widget or from a panel at the tray.
 
-**Status: preview.** The app is complete on the outside and drives a simulated amp. Talking to
-the real Element IV over its USB serial port is the next step; until then every view says
-"Simulated amp".
+**Status: preview.** The app talks to the Element IV over its USB serial port. That code is a
+port of the Stream Deck plugin's and is tested against a simulated amp; it has not been run with
+a real Element IV yet, and neither has the Windows serial driver underneath it.
 
 ## The two views
 
@@ -17,6 +17,26 @@ the real Element IV over its USB serial port is the next step; until then every 
 Both show the same amp, so they cannot disagree. "Float" in the panel brings the widget back. A
 right click on the tray icon opens the menu, which is the only place the app can be quit from. The
 app starts the way it was left.
+
+## The amp
+
+The app finds the Element IV by itself among the serial ports. It does not hold the port: it
+opens it when you use a control, open the panel or point at the widget, and gives it back two
+seconds after the last use. The Stream Deck plugin and JDS Labs Core can therefore have the amp
+at other times; only one program can have it at any one moment, and the app says "In use by
+another app" while that is somebody else.
+
+Two things follow from not holding the port:
+
+- What the views show is what the amp said the last time it was asked. A turn of the amp's own
+  knob shows up when you next open the panel or point at the widget, not while they sit there.
+- A button lights when the amp has confirmed the change, a moment after the click.
+
+The first time it reaches the amp, and again after a firmware update, the app tests how this
+firmware takes settings. That takes about two seconds and includes half a second of silence.
+
+`ElementIV.exe --simulate` runs the app on an amp that exists only in memory, for trying it
+without one.
 
 ## What keeps ears and speakers safe
 
@@ -46,8 +66,12 @@ looked at without starting the app.
 
 ## Settings
 
-`%LocalAppData%\ElementIV\settings.json` holds the limits, the modes and where the widget was left.
-The limits are set in the app (the sliders icon). Modes have no editor yet and are set in the file:
+`%LocalAppData%\ElementIV\settings.json` holds the limits, the modes, where the widget was left
+and what the app has to remember about the amp. The limits are set in the app (the sliders icon).
+
+The app comes without modes: a mode is something you set up for yourself, and until there is one
+the views and the tray menu have no place for them. There is no editor for modes in the app yet,
+so for now they are added in the file:
 
 ```json
 "modes": [
@@ -58,14 +82,21 @@ The limits are set in the app (the sliders icon). Modes have no editor yet and a
 
 A mode sets only what it names. `symbol` is one of `Game`, `Music`, `Pc`, `Movies`, `Night`,
 `Tiles`; `loudness`, `crossfeed` and `led` are `On`, `Off` or left out; `profileId` is the EQ
-profile's number on the amp. If the app has to close because of a problem, `crash.log` in the
-same folder says what happened.
+profile's number on the amp.
+
+`"port": "auto"` finds the amp by itself; `"port": "COM7"` names the port if that ever picks the
+wrong one. The `amp` part is the app's own: the output offset to go back to after a mute, how
+the LED was on before it was switched off, and what the self-test found.
+
+Two logs are kept in the same folder. `amp.log` has a few lines per use: when the port was
+opened and given back, what was changed, what went wrong. `crash.log` says what happened if the
+app had to close because of a problem.
 
 ## Where things are
 
 ```
 src/ElementIV.Core      no user interface: volume arithmetic, the amp as the app sees it (IAmp),
-                        and the simulated amp
+                        the Element IV behind it (Serial/), and the amp that exists only in memory
 src/ElementIV.App       the app: one view model, two views of it, the tray icon, the settings file
 tests/                  one project of tests for each
 docs/DESIGN.md          why it is built the way it is

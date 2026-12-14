@@ -1,4 +1,6 @@
 using Avalonia.Controls;
+using Avalonia.VisualTree;
+using ElementIV.App.Controls;
 using Avalonia.Headless.XUnit;
 using ElementIV.App.ViewModels;
 using ElementIV.App.Views;
@@ -80,6 +82,26 @@ public class ScreenTests
         Shots.Save(rig.Shell.Settings!, "settings");
         rig.Shell.View.HideWidget.Execute(null);
         Shots.Save(rig.Shell.Note!, "note-still-running");
+    }
+
+    [AvaloniaFact]
+    public void Without_modes_there_is_no_place_for_them()
+    {
+        using var rig = new Rig(new Settings { Expanded = true }, modes: false);
+        rig.Shell.Start();
+        Assert.False(rig.Shell.Amp.HasModes);
+        var widget = rig.Shell.Widget!;
+        Assert.DoesNotContain(widget.GetVisualDescendants().OfType<StateButton>(), button => button.DataContext is ModeItem && button.IsEffectivelyVisible);
+        Shots.Save(widget, "card-no-modes");
+
+        rig.Shell.View.TrayClicked();
+        var panel = rig.Shell.Panel!;
+        Rig.Settle();
+        Assert.DoesNotContain(panel.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Modes" && text.IsEffectivelyVisible);
+        Shots.Save(panel, "panel-no-modes");
+
+        var menu = new TrayMenu(rig.Shell, quit: () => { });
+        Assert.False(TrayMenuTests.Item(menu, "Modes").IsVisible);
     }
 
     [AvaloniaFact]

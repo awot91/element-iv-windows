@@ -98,7 +98,11 @@ public sealed class Shell
         switch (e.PropertyName)
         {
             case nameof(ShellViewModel.IsWidgetShown) when !_hasQuit:
-                if (View.IsWidgetShown) ShowWidget();
+                if (View.IsWidgetShown)
+                {
+                    ShowWidget();
+                    Amp.Attend();
+                }
                 else Widget?.Hide();
                 Save();
                 break;
@@ -106,7 +110,11 @@ public sealed class Shell
                 SaveSoon();
                 break;
             case nameof(ShellViewModel.IsPanelOpen) when !_hasQuit:
-                if (View.IsPanelOpen) (Panel ??= new PanelWindow { DataContext = View }).Open();
+                if (View.IsPanelOpen)
+                {
+                    (Panel ??= new PanelWindow { DataContext = View }).Open();
+                    Amp.Attend();
+                }
                 else Panel?.Hide();
                 break;
         }

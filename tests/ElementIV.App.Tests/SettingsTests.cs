@@ -30,7 +30,7 @@ public class SettingsTests : IDisposable
         Assert.True(store.IsFirstRun);
         Assert.True(store.Current.WidgetShown); // something to see the first time
         Assert.Equal(-40, store.Current.Limits.HeadphonesStartDb);
-        Assert.Equal(5, store.Current.Modes.Count);
+        Assert.Empty(store.Current.Modes); // modes are the user's own: there are none until one is added
         Assert.False(File.Exists(File_));
     }
 
@@ -42,6 +42,12 @@ public class SettingsTests : IDisposable
             WidgetShown = false, Expanded = true, WidgetX = -1200, WidgetY = 340, PillX = -1100, PillY = 900, ToldAboutTray = true,
             Limits = new Limits { HeadphonesCeilingDb = -12.5, SpeakersCeilingDb = -3, HeadphonesStartDb = null, SpeakersStartDb = -30 },
             Modes = [new Mode { Name = "Late", Symbol = ModeSymbol.Night, Output = Output.Headphones, Input = Input.Optical, ProfileId = "2", VolumeDb = -47.5, Loudness = Switch.On, Crossfeed = Switch.Off }],
+            Port = "COM7",
+            Amp = new ElementIV.Serial.AmpMemory
+            {
+                HeadphonesOffsetBeforeMute = -2.5, LedOnMode = "5 MIN STANDBY", TestedFirmware = "2.4.0",
+                Capabilities = new ElementIV.Serial.Capabilities { PartialUpdates = false, ValueForm = ElementIV.Serial.ValueForm.Current, Audition = false },
+            },
         };
         Loaded().Update(_ => written);
         var read = Loaded().Current;
@@ -54,7 +60,7 @@ public class SettingsTests : IDisposable
     [Fact]
     public void The_file_can_be_read_and_edited_by_a_person()
     {
-        Loaded().Update(settings => settings with { Expanded = true });
+        Loaded().Update(settings => settings with { Expanded = true, Modes = [new Mode { Name = "Game", Symbol = ModeSymbol.Game, Input = Input.Optical }] });
         var text = File.ReadAllText(File_);
         Assert.Contains("\"headphonesCeilingDb\": 0", text);
         Assert.Contains("\"symbol\": \"Game\"", text); // names, not numbers
@@ -65,13 +71,42 @@ public class SettingsTests : IDisposable
             {
               // comments and a comma too many are what hand-edited files have
               "widgetShown": false,
-              "modes": [ { "name": "Desk", "symbol": "Pc", "output": "Speakers", "input": "Usb", }, ],
+              "modes": [ { "name": "Desk", "symbol": "Pc", "output": "Speakers", "input": "Usb", "profileId": 2, }, ],
             }
             """);
         var read = Loaded().Current;
         Assert.False(read.WidgetShown);
-        Assert.Equal(new Mode { Name = "Desk", Symbol = ModeSymbol.Pc, Output = Output.Speakers, Input = Input.Usb }, Assert.Single(read.Modes));
+        // The EQ profile was written as the number it is on the amp; in quotes it would be the same.
+        Assert.Equal(new Mode { Name = "Desk", Symbol = ModeSymbol.Pc, Output = Output.Speakers, Input = Input.Usb, ProfileId = "2" }, Assert.Single(read.Modes));
         Assert.Equal(new Limits(), read.Limits); // what the file does not say keeps its default
+        Assert.Equal("auto", read.Port);
+        Assert.Null(read.Amp.Capabilities); // the self-test has not run: not the same as having found the usual
+    }
+
+    [Fact]
+    public void The_examples_the_preview_came_with_are_not_taken_for_modes_of_the_users_own()
+    {
+        // What the 0.1.0 preview wrote: its five examples, and no port, which it knew nothing of.
+        const string five = """
+            { "name": "Game", "symbol": "Game", "input": "Optical", "output": "Speakers", "profileId": null, "volumeDb": null, "loudness": "Leave", "crossfeed": "Leave", "led": "Leave" },
+            { "name": "Music", "symbol": "Music", "input": "Usb", "output": "Headphones", "profileId": null, "volumeDb": null, "loudness": "Off", "crossfeed": "Leave", "led": "Leave" },
+            { "name": "PC", "symbol": "Pc", "input": "Usb", "output": "Speakers", "profileId": null, "volumeDb": null, "loudness": "Leave", "crossfeed": "Leave", "led": "Leave" },
+            { "name": "Movies", "symbol": "Movies", "input": "Optical", "output": "Speakers", "profileId": null, "volumeDb": null, "loudness": "On", "crossfeed": "Leave", "led": "Leave" },
+            { "name": "Night", "symbol": "Night", "input": null, "output": "Headphones", "profileId": null, "volumeDb": -45, "loudness": "On", "crossfeed": "Leave", "led": "Off" }
+            """;
+        Directory.CreateDirectory(_folder);
+        File.WriteAllText(File_, $$"""{ "widgetShown": false, "modes": [ {{five}} ] }""");
+        var read = Loaded().Current;
+        Assert.Empty(read.Modes);
+        Assert.False(read.WidgetShown); // the rest of the file counts as before
+
+        // Changed by hand, they are somebody's own.
+        File.WriteAllText(File_, $$"""{ "modes": [ {{five.Replace("-45", "-50")}} ] }""");
+        Assert.Equal(5, Loaded().Current.Modes.Count);
+
+        // And so are the same five in a file this version wrote: somebody put them there.
+        File.WriteAllText(File_, $$"""{ "port": "auto", "modes": [ {{five}} ] }""");
+        Assert.Equal(5, Loaded().Current.Modes.Count);
     }
 
     [Theory]

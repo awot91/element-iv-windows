@@ -12,5 +12,7 @@
     <!-- Windows has its own fonts; the tests run anywhere and bring one along so text looks the same everywhere. -->
     <PackageReference Include="Avalonia.Fonts.Inter" Version="$(AvaloniaVersion)" />
     <ProjectReference Include="../../src/ElementIV.App/ElementIV.App.csproj" />
+    <!-- The simulated Element IV of the core tests, so that the app can be tested with the real amp code in it. -->
+    <Compile Include="../ElementIV.Core.Tests/Sim/SimElement.cs" Link="Sim/SimElement.cs" />
   </ItemGroup>
 </Project>

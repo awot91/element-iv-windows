@@ -128,6 +128,13 @@ public sealed class DemoAmp : IAmp
         finally { _queue.Release(); }
     }
 
+    public Task Hold()
+    {
+        Interlocked.Increment(ref _move);
+        lock (_gate) _riseTo = null;
+        return Task.CompletedTask;
+    }
+
     public Task SetMuted(bool muted) => Do(() => _muted[_output] = muted);
 
     public Task Select(Output output) => Do(async () =>

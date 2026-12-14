@@ -6,10 +6,11 @@ code would ask about them.
 ## Two projects
 
 `ElementIV.Core` knows nothing about windows. It holds the volume arithmetic (`Volume`), what an
-amp can be asked to do (`IAmp`), and an amp that exists only in memory (`DemoAmp`). `ElementIV.App`
-is the user interface on top. The split is what makes the rules testable in milliseconds and
-without a screen, and it is what lets the real amp replace the simulated one in a single line of
-`App.Compose`.
+amp can be asked to do (`IAmp`), the Element IV behind that (`Serial/ElementAmp`), and an amp that
+exists only in memory (`DemoAmp`, which the app drives when started with `--simulate`).
+`ElementIV.App` is the user interface on top. The split is what makes the rules testable in
+milliseconds and without a screen, and it is why the real amp could replace the simulated one in
+a single line of `App.Compose`.
 
 ## One view model, two views
 
@@ -43,6 +44,91 @@ ring show the level the amp reported, with a small mark where the pointer asked 
 The amp only takes relative changes of at most 10 dB, so every step is worked out from a level
 the amp has reported, never from where the app thinks it is (`Volume.NextStep`).
 
+## The amp code is a port of the plugin's
+
+The code that talks to the Element IV is a port of the Stream Deck plugin's, which has been used
+with the real amp. The port keeps the plugin's layers, its timings and what it puts on the wire,
+and the plugin's end-to-end scenarios became its tests. There are three layers, and each knows
+only the one below it:
+
+- `ISerialDriver` and `ISerialLine`: bytes in, bytes out, and a port that can close by itself.
+  `SystemSerialDriver` is the real one, on .NET's `SerialPort`. The tests put a simulated amp in
+  its place.
+- `ElementDevice`: one command and its answer. JSON ended by a NUL character at 115200 baud,
+  commands 200 ms apart, each reply matched to its command by an ID, 2.5 seconds to answer.
+- `ElementAmp`: the amp as the app sees it (`IAmp`). Readings, the queue, the safety rules,
+  losing the amp and finding it again.
+
+The firmware answers one buffered command per terminator, and it keeps what it was sent without
+one, even across sessions. So a port that has just been opened is flushed with bare terminators
+before the first command. And when a reply is not the one that was waited for, the buffer is
+drained and the waiting command's own reply is picked out by its ID.
+
+Two things differ from the plugin on purpose. Replies and answers are counted where the plugin
+compares times, because two of them can fall into the same millisecond. And when the self-test
+has to put a group of settings back, it writes the values read before the test.
+
+Left out: the plugin's search for other framings and baud rates when nothing answers, showing a
+change before the amp confirms it (the controls here show what the amp reported), pinning the
+USB audio mode, sending raw JSON, and refreshing on a timer. The plugin also resets the port's
+settings with `mode` before opening it on Windows, because the serial library it uses leaves some
+of them as it finds them; `SerialPort` sets all of them itself.
+
+## One thread for the amp
+
+The plugin is JavaScript: one thread, and code runs undisturbed until it waits for something.
+Much of its correctness rests on that. A reading that is taken and acted on without a wait in
+between cannot have changed in between.
+
+The port keeps that property instead of replacing it with locks. `AmpLoop` is one thread with its
+own synchronization context. Everything in the amp code continues on that thread after a wait,
+and bytes from the port, timers and requests from the user interface are all handed to it. The
+user interface thread never waits for the port: it asks, and hears back through `Changed`.
+
+## What is known about the amp is a reading with an age
+
+The amp answers questions and never reports a change by itself, and it has a knob of its own. So
+nothing the app knows about it is simply true; it was true when it was read. Whoever acts on a
+reading says how old it may be:
+
+- Turning down acts on any reading. At worst the amp is quieter than the app thought.
+- Turning up first asks the amp how loud it is, unless it said so within the last 2.5 seconds.
+  The ceiling has to hold against the real level.
+- A switch of outputs reads the level of the output it is going to in that same operation.
+- After a pause, a turn of the wheel first asks which output is live.
+
+What takes several commands (read, turn down, switch, read again) runs through one queue, so two
+presses cannot mix their commands.
+
+## A volume step runs exactly once
+
+The amp takes only relative steps. If the answer to a step is lost and the step is sent again,
+it may be applied twice. So a step is never repeated. The level is read instead, and the level
+tells whether the amp had heard the step.
+
+## Taking turns with other programs
+
+Only one program can have a serial port open. The app opens it when something is asked of the amp
+and gives it back two seconds after the last use (`DeviceTimings.IdleClose`), so the Stream Deck
+plugin or JDS Labs Core can have the amp in between.
+
+The price is that the app cannot watch the amp. The views are read again when they get attention
+(the panel opens, the pointer enters the widget) and after each of the app's own actions.
+
+An amp that is switched off is looked for by reading the list of ports only, every 2 to 8
+seconds. A port that is busy or silent is tried again at growing intervals of up to 30 seconds,
+because trying means opening it, and somebody else may be using it.
+
+## The self-test
+
+Firmware versions differ in how they take a settings write: one setting alone or its whole group,
+a plain value or a wrapped one, and whether "Audition" (a change that is not stored) works for
+settings other than the EQ. At the first contact, and again when the firmware version changes,
+the app finds out on the amp itself. It writes the screen contrast with the value it already has
+and checks that the neighbours are untouched, and it moves the output offset all the way down and
+back with Audition, which is half a second of silence. What it finds is kept in the settings file.
+The output switch is not tried: switching outputs blind could put sound on headphones at full level.
+
 ## Windows that are placed by hand
 
 The panel and the widget have no title bar and are see-through around their rounded corners, so
@@ -70,6 +156,10 @@ in, so what a file does not say keeps its default, and the file format does not 
 accident when a type of the app does. The file is written beside itself and moved into place,
 so a crash half way leaves the old settings.
 
+The app comes without modes; they are the user's own. The 0.1.0 preview had five examples and
+wrote them into its file with everything else. A file from the preview (one that names no port)
+that holds exactly those five is read as holding none, because nobody made them.
+
 ## One copy, in the tray
 
 A named mutex makes the app single-instance. Starting it again signals the running copy, which
@@ -80,18 +170,32 @@ Quit is in the tray menu only. Alt+F4 on a view hides it, but a Windows shutdown
 
 Self-contained and trimmed: the publish folder carries only the parts of .NET and Avalonia the
 app uses. The windows are made when first needed. Nothing polls: the views change when the amp
-says its state changed. The code has no reflection in it, so it can also be compiled ahead of
-time, which starts faster and holds less memory; that build has to be made on Windows.
+code says its state changed, and the amp is asked only when somebody uses the app. The code has
+no reflection in it, so it can also be compiled ahead of time, which starts faster and holds less
+memory; that build has to be made on Windows.
 
 ## Tests
 
 - `ElementIV.Core.Tests`: the volume arithmetic (including 20,000 random cases against its
   invariants) and the rules any amp behind `IAmp` has to keep.
+- The amp code runs against a simulated Element IV that stands in for the serial driver
+  (`Sim/SimElement`, a port of the plugin's). It has the firmware's framing and the things that go
+  wrong with the real one: the cable pulled, the port in use, replies lost or cut short, leftovers
+  in the buffer, a firmware that resets a setting's neighbours, one that refuses Audition. The
+  scenarios are the plugin's end-to-end tests, as far as they are about the amp.
 - `ElementIV.App.Tests`: the real app on a screen that exists only in memory (Avalonia's headless
   platform). Windows open, are laid out, clicked, scrolled and drawn; nothing is shown. Every view
-  is drawn in every state, so a view that names a missing resource fails a test.
-- The tests were checked by breaking the code on purpose in a dozen places and confirming that
-  each break makes a test fail.
+  is drawn in every state, so a view that names a missing resource fails a test. `RealAmpTests`
+  runs the whole app, with the real amp code, against the simulated amp.
+- The tests were checked by breaking the code on purpose, in 39 places so far, and confirming
+  that each break makes a test fail.
 
-What these tests cannot see is Windows itself: the tray icon, see-through windows, always-on-top,
-dragging, the registry entry for starting with Windows. Those need a look on a real PC.
+What these tests cannot see:
+
+- `SystemSerialDriver`, about 150 lines between the amp code and the real port. It needs a serial
+  port, and the part that tells the amp's port from others needs Windows' registry.
+- The real amp. The simulated one is built from what the plugin learnt about it.
+- Windows itself: the tray icon, see-through windows, always-on-top, dragging, the registry entry
+  for starting with Windows.
+
+Those need a run on a real PC with the amp connected.

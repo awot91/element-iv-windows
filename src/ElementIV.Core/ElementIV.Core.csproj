@@ -3,4 +3,8 @@
     <RootNamespace>ElementIV</RootNamespace>
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The serial port, which .NET keeps outside its base library. -->
+    <PackageReference Include="System.IO.Ports" Version="10.0.16" />
+  </ItemGroup>
 </Project>

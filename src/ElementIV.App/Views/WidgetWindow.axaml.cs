@@ -28,6 +28,7 @@ public partial class WidgetWindow : Window
             if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) BeginMoveDrag(e);
         };
         PositionChanged += (_, e) => OnMoved(e.Point);
+        PointerEntered += (_, _) => _shell?.Amp.Attend();
         View.SizeChanged += (_, e) => OnResized(e.PreviousSize, e.NewSize);
         DataContextChanged += (_, _) =>
         {
