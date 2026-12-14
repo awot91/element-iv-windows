@@ -18,6 +18,12 @@ public sealed record AmpMemory
     public Capabilities? Capabilities { get; init; }
     public string? TestedFirmware { get; init; }
 
+    /// <summary>
+    /// How the amp was set before modes were picked, for a second press of a mode to go back to.
+    /// Kept between runs: a mode that is on when the app starts can still be switched off.
+    /// </summary>
+    public Home? Home { get; init; }
+
     public double? OffsetBeforeMute(string output) => output == ElementDevice.Rca ? SpeakersOffsetBeforeMute : HeadphonesOffsetBeforeMute;
 
     public AmpMemory WithOffsetBeforeMute(string output, double offset) =>

@@ -66,12 +66,12 @@ public class RealAmpTests
     }
 
     /// <summary>Waits while the user interface keeps running: what the amp reports reaches the views between the looks.</summary>
-    private static async Task Until(Func<bool> condition, int milliseconds = 4000)
+    private static async Task Until(Func<bool> condition, int milliseconds = 4000, Func<string>? found = null)
     {
         var clock = Stopwatch.StartNew();
         while (!condition() && clock.ElapsedMilliseconds < milliseconds) await Task.Delay(5, TestContext.Current.CancellationToken);
         Rig.Settle();
-        Assert.True(condition(), "what was waited for did not happen");
+        Assert.True(condition(), $"what was waited for did not happen{(found is null ? "" : $"; found instead: {found()}")}");
     }
 
     private static Task Pause() => Task.Delay(Fast.Fresh + TimeSpan.FromMilliseconds(80), TestContext.Current.CancellationToken);
@@ -183,6 +183,54 @@ public class RealAmpTests
         Assert.Equal("Aune AR9000", rig.Sim.Profiles.Single(profile => profile is { Type: Headphone, Active: true }).Name);
         Assert.Equal("−30.0", rig.Shell.Amp.Level);
         Assert.Contains("\"name\": \"Late\"", File.ReadAllText(rig.Store.FilePath));
+    }
+
+    [AvaloniaFact]
+    public async Task A_second_click_on_a_mode_goes_back_and_a_restart_in_between_does_not_lose_the_way()
+    {
+        await using var rig = new RealRig();
+        rig.Sim.Settings["General"]!["Output Mode"] = Headphone; // the user's own setup: headphones on USB at −26
+        rig.Sim.Volume[Headphone] = -26;
+        await rig.Connect();
+        rig.Shell.View.TrayClicked();
+        var panel = rig.Shell.Panel!;
+        var game = Assert.IsType<StateButton>(panel.Called("Game")); // optical and the speakers
+        panel.Click(game);
+        await Until(() => game.IsOn && rig.Shell.Amp.Modes[0].GoesBack);
+        Assert.Equal((Rca, "SPDIF", -26.0), (rig.Sim.Output, Tree.Text(rig.Sim.Settings, Tree.InputMode), rig.Sim.Volume[Headphone]));
+        Assert.Equal("Click again to go back to how the amp was set before", ToolTip.GetTip(game));
+
+        // What there is to go back to is on disk before anybody could need it.
+        var onDisk = new SettingsStore(rig.Store.FilePath);
+        onDisk.Load();
+        var home = Assert.IsType<Home>(onDisk.Current.Amp.Home);
+        Assert.Equal((Output.Headphones, Input.Usb, -26.0), (home.Output, home.Input, home.Headphones.LevelDb));
+        Assert.Equal(new Mode { Input = Input.Optical, Output = Output.Speakers }, home.Via);
+
+        // The app is closed and started again. The mode is still lit, and a click on it still leads back.
+        rig.Shell.Quit();
+        await rig.Amp.DisposeAsync();
+        var amp = new ElementAmp(rig.Sim, new SettingsAmpMemory(onDisk), Fast);
+        var shell = new Shell(amp, onDisk, new FakeStartup(), new Clock());
+        try
+        {
+            amp.Start();
+            await Until(() => shell.Amp.IsConnected && shell.Amp.Modes[0] is { IsActive: true, GoesBack: true },
+                found: () => $"{amp.State.Link}, input {amp.State.Input}, output {amp.State.Output}, back from {amp.State.BackFrom}; shown: connected {shell.Amp.IsConnected}, lit {shell.Amp.Modes[0].IsActive}, leads back {shell.Amp.Modes[0].GoesBack}");
+            var before = rig.Sim.Since(0).Count;
+            shell.Amp.Modes[0].Run.Execute(null);
+            await Until(() => rig.Sim.Output == Headphone && rig.Sim.Volume[Headphone] == -26 && !shell.Amp.Modes[0].IsActive);
+            Assert.Equal("USB", Tree.Text(rig.Sim.Settings, Tree.InputMode));
+            var theSwitch = rig.Sim.Since(before).Single(entry => entry.Action == "Update" && Tree.Text(entry.Command["Configuration"], Tree.OutputMode) == Headphone);
+            Assert.Equal(-40, theSwitch.Headphone); // they came on no louder than headphones may come on, and were then turned up
+            Assert.False(shell.Amp.HasNotice);
+            await Until(() => File.ReadAllText(onDisk.FilePath).Contains("\"home\": null"));
+        }
+        finally
+        {
+            shell.Quit();
+            await amp.DisposeAsync();
+        }
     }
 
     [AvaloniaFact]

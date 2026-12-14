@@ -203,11 +203,40 @@ public sealed class ElementAmp : IAmp
         await ReadTree(); // a profile can bring its own loudness, crossfeed and offset
     })));
 
+    /// <summary>
+    /// What a press of a mode does. It sets the mode. Or, when the mode is in use already, a press
+    /// would find nothing to set, and it is remembered how the amp was set before modes were
+    /// picked, it goes back to that (<see cref="Mode.LeadsBack"/>).
+    /// </summary>
     public Task Run(Mode mode) => _loop.Run(() => Attempt("Mode", () => Operate(async () =>
     {
         if (mode.IsEmpty) throw new DeviceException("Nothing is chosen for this mode.", Fault.Refused);
         if (mode.ProfileId is { } text && !long.TryParse(text, out _)) throw new DeviceException($"\"{text}\" is not an EQ profile.", Fault.Refused);
         var tree = await ReadTree(_timings.Fresh);
+        // Whether the mode is in use, and whether anything has been set by hand since the last
+        // mode, is asked of the amp and not of what was last shown.
+        var home = _memory.Home;
+        if (mode.ProfileId is not null || home is { Via.ProfileId: not null }) await ReadProfiles(_timings.Fresh);
+        // The level counts for a mode that is nothing else, and for whether a mode with one has anything left to set.
+        if (mode.VolumeDb is not null || home is { Via.SetsOnlyALevel: true }) await ReadVolume(Live, _timings.Fresh);
+        var going = home is not null && home.IsAlive(State, _limits);
+        if (going && mode.LeadsBack(State with { BackFrom = home!.Via }, _limits))
+        {
+            await GoHome(tree, home!);
+            Remember(_memory with { Home = null });
+        }
+        else
+        {
+            // What a row of modes changes is added up; a mode pressed from anywhere else starts afresh.
+            var next = await Set(mode, tree, going ? home! : new Home());
+            Remember(_memory with { Home = next.IsEmpty ? null : next });
+        }
+        Publish();
+    })));
+
+    /// <summary>Sets a mode, and adds to <paramref name="home"/> what that changed, for the way back.</summary>
+    private async Task<Home> Set(Mode mode, JsonNode tree, Home home)
+    {
         var from = Live;
         var to = mode.Output is { } wanted ? ToName(wanted) : from;
         var switches = new List<(IReadOnlyList<string> Path, Func<JsonNode, JsonNode> Target, Func<JsonNode, JsonNode, string, Task>? Before)>();
@@ -217,14 +246,25 @@ public sealed class ElementAmp : IAmp
         foreach (var part in switches) Located(tree, part.Path); // a firmware without one of them: stop before anything is switched
         var ceiling = _limits.CeilingOf(ToOutput(to));
         double? target = mode.VolumeDb is { } level ? Math.Min(Volume.RoundHalf(level), ceiling) : null;
+        var cap = target ?? (to == from ? null : _limits.StartOf(ToOutput(to)));
+
+        // How things are now, for the way back. The output we are going to is asked how loud it is
+        // if it may be turned down; the one we are leaving, because that is where it comes back to.
+        double? loud = cap is null ? null : await ReadVolume(to);
+        if (to != from) await ReadVolume(from, _timings.Fresh);
+        var before = Snapshot(tree);
 
         // Quieter first, on the output we are going to, before it can be heard. Then the EQ: the
         // one step that can be refused (a profile deleted in JDS Labs' app), so it comes before
         // anything is switched. Output after that, and louder last.
-        var lowered = await LowerBeforeSwitch(to, target ?? (to == from ? null : _limits.StartOf(ToOutput(to))));
+        var lowered = await LowerBeforeSwitch(to, cap, loud);
         if (mode.ProfileId is { } profile) await _device.ActivateProfile(long.Parse(profile));
         var input = mode.Input switch { Input.Optical => "SPDIF", Input.Usb => "USB", _ => null };
-        if (input is not null && Tree.Text(tree, Tree.InputMode) != input) await Write(tree, Tree.InputMode, input);
+        if (input is not null && Tree.Text(tree, Tree.InputMode) != input)
+        {
+            await Write(tree, Tree.InputMode, input);
+            if (to != from) tree = await Reread(tree);
+        }
         if (to != from) await Write(tree, Tree.OutputMode, to);
         if (switches.Count > 0)
         {
@@ -235,9 +275,121 @@ public sealed class ElementAmp : IAmp
         }
         if (target is { } goal && _volume[to] != goal) await MoveVolume(to, goal, ceiling);
         if (mode.ProfileId is not null) await ReadProfiles();
+        var after = Snapshot(await ReadTree());
+        if (target is null && lowered is { } quiet) Tell($"Switched to {Name(to)}", $"Their volume was lowered to {Volume.Format(quiet)} dB before the switch.");
+        return home.With(before, after, mode);
+    }
+
+    /// <summary>
+    /// Back to how the amp was set before modes were picked, in the order a mode is set in:
+    /// quieter first, the EQ before anything is switched, louder last.
+    ///
+    /// The volume is the one thing that is not simply put back, because what is remembered can be
+    /// many modes old and a level is the one setting that can startle. No output is left louder
+    /// than it was before the modes. And one is turned up in two cases only: an output that comes
+    /// back has come on no louder than an output may come on, and is turned up again to where it
+    /// was set a moment ago; and a level that the mode set last put in place of another is taken
+    /// back. The level of an output that is not live afterwards is only ever turned down.
+    /// </summary>
+    private async Task GoHome(JsonNode tree, Home home)
+    {
+        var from = Live;
+        var to = home.Output is { } was ? ToName(was) : from;
+        var other = to == Rca ? Headphone : Rca;
+        var (mine, theirs) = (home.Of(ToOutput(to)), home.Of(ToOutput(other)));
+        // What belongs to the output we are leaving is put back while it is still the live one,
+        // the way its own buttons do it. The rest once the output we end on is live.
+        var leaving = new List<(IReadOnlyList<string> Path, Func<JsonNode, JsonNode> Target, Func<JsonNode, JsonNode, string, Task>? Before, string Output)>();
+        var staying = new List<(IReadOnlyList<string> Path, Func<JsonNode, JsonNode> Target, Func<JsonNode, JsonNode, string, Task>? Before, string Output)>();
+        foreach (var (output, part) in new[] { (other, theirs), (to, mine) })
+        {
+            var switches = to != from && output == from ? leaving : staying;
+            if (part.Loudness is { } loudness) switches.Add((Tree.Loudness(output), _ => loudness ? "ON" : "OFF", null, output));
+            if (part.Crossfeed is { } crossfeed) switches.Add((Tree.Crossfeed(output), _ => crossfeed ? "ON" : "OFF", null, output));
+        }
+        if (home.Led is { } led) staying.Add((Tree.LedMode, current => LedTarget(current, led), RememberLedMode, to));
+        foreach (var part in leaving.Concat(staying)) Located(tree, part.Path); // a firmware without one of them: stop before anything is switched
+        _log("going back to how the amp was set before modes were picked");
+
+        var ceiling = _limits.CeilingOf(ToOutput(to));
+        double? goal = null; // where the output we end on is taken; null: its level is left alone
+        if (to != from)
+        {
+            // It comes back: as loud as it is set now, if that is no louder than before the modes,
+            // and on the way there no louder than an output may come on.
+            var now = await ReadVolume(to);
+            goal = mine.LevelDb is { } before ? Math.Min(Volume.RoundHalf(before), now) : now;
+            await LowerBeforeSwitch(to, _limits.StartOf(ToOutput(to)) is { } start ? Math.Min(goal.Value, start) : goal, now);
+        }
+        else if (home.Own is { } own && own.Output == ToOutput(to))
+        {
+            // It stays, and the mode set last gave it a level of its own: that is taken back.
+            goal = Math.Min(Volume.RoundHalf(own.LevelDb), mine.LevelDb ?? own.LevelDb);
+            if (await ReadVolume(to, _timings.JustRead) > goal) await MoveVolume(to, goal.Value, goal.Value);
+        }
+
+        if (mine.ProfileId is not null || theirs.ProfileId is not null)
+        {
+            await ReadProfiles(_timings.Fresh);
+            foreach (var (output, part) in new[] { (to, mine), (other, theirs) })
+                if (part.ProfileId is { } id && ActiveProfile(output) != id && long.TryParse(id, out var number)) await _device.ActivateProfile(number);
+        }
+        if (leaving.Count > 0)
+        {
+            var now = await ReadTree(); // an EQ profile can bring its own loudness and crossfeed along
+            foreach (var part in leaving) await Apply(now, part.Path, part.Target, part.Before, part.Output);
+        }
+        var input = home.Input switch { Input.Optical => "SPDIF", Input.Usb => "USB", _ => null };
+        if (input is not null && Tree.Text(tree, Tree.InputMode) != input)
+        {
+            await Write(tree, Tree.InputMode, input);
+            if (to != from) tree = await Reread(tree);
+        }
+        if (to != from) await Write(tree, Tree.OutputMode, to);
+        if (staying.Count > 0)
+        {
+            var now = await ReadTree();
+            foreach (var part in staying) await Apply(now, part.Path, part.Target, part.Before, part.Output);
+        }
+        if (goal is { } level && _volume[to] < Math.Min(level, ceiling)) await MoveVolume(to, Math.Min(level, ceiling), ceiling);
+        if (theirs.LevelDb is { } quiet && await ReadVolume(other) > quiet) await MoveVolume(other, quiet, quiet);
+        if (mine.ProfileId is not null || theirs.ProfileId is not null) await ReadProfiles();
         await ReadTree();
-        if (target is null && lowered is { } cap) Tell($"Switched to {Name(to)}", $"Their volume was lowered to {Volume.Format(cap)} dB before the switch.");
-    })));
+    }
+
+    /// <summary>Everything a mode can change, as the amp has it in this reading.</summary>
+    private Setup Snapshot(JsonNode tree)
+    {
+        return new Setup
+        {
+            Output = ToOutput(Tree.Text(tree, Tree.OutputMode) is Headphone or Rca ? Tree.Text(tree, Tree.OutputMode)! : Live),
+            Input = Tree.Text(tree, Tree.InputMode) == "SPDIF" ? Input.Optical : Input.Usb,
+            Led = Tree.Text(tree, Tree.LedMode) != "OFF",
+            Headphones = Of(Headphone),
+            Speakers = Of(Rca),
+        };
+
+        OutputSetup Of(string output) => new()
+        {
+            ProfileId = ActiveProfile(output),
+            LevelDb = _volume[output],
+            Loudness = Tree.Text(tree, Tree.Loudness(output)) == "ON",
+            Crossfeed = Tree.Text(tree, Tree.Crossfeed(output)) == "ON",
+        };
+    }
+
+    /// <summary>The EQ profile that is active for an output, as far as the profiles have been read.</summary>
+    private string? ActiveProfile(string output) =>
+        _profiles.FirstOrDefault(profile => Tree.AsText(profile["Type"]) == output && profile["Active"] is JsonValue flag && flag.TryGetValue<bool>(out var on) && on) is { } active
+            ? Tree.AsText(active["ID"])
+            : null;
+
+    /// <summary>
+    /// For a second write to the same group. Firmware that resets what a write leaves out is sent
+    /// the whole group each time, as it was read, so the group has to be read again in between
+    /// or the second write takes back the first.
+    /// </summary>
+    private async Task<JsonNode> Reread(JsonNode tree) => _caps.PartialUpdates ? tree : await ReadTree();
 
     public async ValueTask DisposeAsync()
     {
@@ -421,10 +573,10 @@ public sealed class ElementAmp : IAmp
     /// that nothing is heard at the old level. Resolves with the cap when it had to. Throws when
     /// that does not work; then nothing may be switched.
     /// </summary>
-    private async Task<double?> LowerBeforeSwitch(string output, double? cap)
+    private async Task<double?> LowerBeforeSwitch(string output, double? cap, double? known = null)
     {
         if (cap is not { } limit) return null;
-        var level = await ReadVolume(output);
+        var level = known ?? await ReadVolume(output); // known: read a moment ago, by whoever asks
         if (level <= limit) return null;
         _log($"{Name(output)} are at {Volume.Format(level)} dB; lowering to {Volume.Format(limit)} dB before switching");
         var now = await MoveVolume(output, limit, limit);
@@ -695,7 +847,6 @@ public sealed class ElementAmp : IAmp
         var live = Live;
         var profiles = _profiles.Select(profile => new EqProfile(
             Tree.AsText(profile["ID"]) ?? "", Tree.AsText(profile["Name"]) ?? "", Tree.AsText(profile["Type"]) is { } type ? ToOutput(type) : null)).ToList();
-        var active = _profiles.FirstOrDefault(profile => Tree.AsText(profile["Type"]) == live && profile["Active"] is JsonValue flag && flag.TryGetValue<bool>(out var on) && on);
         var next = new AmpState
         {
             Link = _error switch
@@ -716,8 +867,9 @@ public sealed class ElementAmp : IAmp
             Led = Tree.Text(_tree, Tree.LedMode) != "OFF",
             Filter = Tree.Text(_tree, Tree.DacFilter) switch { "SLOW ROLLOFF" => DacFilter.Slow, "MIN PHASE" => DacFilter.MinimumPhase, _ => DacFilter.Fast },
             Profiles = profiles.SequenceEqual(_state.Profiles) ? _state.Profiles : profiles,
-            ActiveProfile = active is null ? null : Tree.AsText(active["ID"]),
+            ActiveProfile = ActiveProfile(live),
         };
+        next = next with { BackFrom = _memory.Home is { } home && home.IsAlive(next, _limits) ? home.Via : null };
         if (next == _state) return;
         _state = next;
         Changed?.Invoke(next);

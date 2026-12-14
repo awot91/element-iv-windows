@@ -222,6 +222,123 @@ public class DemoAmpTests
         Assert.False(new Mode { Name = "Empty" }.Matches(amp.State));
     }
 
+    /// <summary>What a mode could have changed, as the state shows it. Loudness and crossfeed are those of the output that is live.</summary>
+    private static string Whole(DemoAmp amp)
+    {
+        var here = amp.State;
+        return $"{here.Output} {here.Input} led {here.Led} profile {here.ActiveProfile} hp {here.HeadphonesDb} sp {here.SpeakersDb} {here.Loudness} {here.Crossfeed}";
+    }
+
+    [Fact]
+    public async Task A_second_press_of_a_mode_goes_back_to_how_things_were_and_the_headphones_come_back_quietly()
+    {
+        var (amp, seen, told) = await Connected(); // headphones at −32, on USB
+        var desk = Whole(amp);
+        var game = new Mode { Name = "Game", Input = Input.Optical, Output = Output.Speakers, Loudness = Switch.On, ProfileId = "2" };
+        await amp.Run(game);
+        Assert.True(game.Matches(amp.State) && amp.State.CanGoBack);
+
+        seen.Clear();
+        await amp.Run(game);
+        Assert.Equal(desk, Whole(amp));
+        Assert.False(amp.State.CanGoBack);
+        var back = seen.Where(state => state.Output == Output.Headphones).ToList();
+        Assert.Equal(-40, back[0].HeadphonesDb); // they come on no louder than headphones may come on
+        Assert.Equal(-32, back[^1].HeadphonesDb); // and are then turned up to where they were
+        await amp.Select(Output.Speakers);
+        Assert.False(amp.State.Loudness); // the speakers' loudness is as it was before the mode, too
+        Assert.Empty(told); // they ended where they were, so there was nothing to explain
+    }
+
+    [Fact]
+    public async Task From_mode_to_mode_it_stays_the_setup_from_before_and_a_change_by_hand_starts_afresh()
+    {
+        var (amp, _, _) = await Connected();
+        var desk = Whole(amp);
+        var game = new Mode { Name = "Game", Input = Input.Optical, Output = Output.Speakers };
+        var movies = new Mode { Name = "Movies", Input = Input.Optical, Output = Output.Speakers, Led = Switch.Off };
+        var music = new Mode { Name = "Music", Output = Output.Headphones, ProfileId = "3", Crossfeed = Switch.On };
+        await amp.Run(game);
+        await amp.Run(movies);
+        await amp.Run(music);
+        await amp.Run(music);
+        // All of it as before the three, but for the volume: the headphones came on at −40 with
+        // Music and are what is being listened to, and a click does not turn that up.
+        Assert.Contains("hp -32 ", desk);
+        Assert.Equal(desk.Replace("hp -32 ", "hp -40 "), Whole(amp));
+        await amp.Nudge(4);
+        await amp.Nudge(4);
+        Assert.Equal(desk, Whole(amp));
+
+        // By hand in between: that is a setup of the user's own, and where the next press leads back to.
+        await amp.Run(game);
+        await amp.SetLed(false);
+        await amp.Select(Input.Usb);
+        Assert.False(amp.State.CanGoBack);
+        var own = Whole(amp);
+        await amp.Run(movies);
+        await amp.Run(movies);
+        Assert.Equal(own, Whole(amp));
+    }
+
+    [Fact]
+    public async Task The_volume_is_turned_up_on_the_way_back_only_as_on_the_real_amp()
+    {
+        var (amp, _, _) = await Connected(); // headphones at −32
+        var game = new Mode { Name = "Game", Input = Input.Optical, Output = Output.Speakers };
+        var music = new Mode { Name = "Music", Output = Output.Headphones, Crossfeed = Switch.On };
+
+        // An output that comes back: up again to where it is set now, when that is quieter than before the modes.
+        await amp.Run(game);
+        await amp.Run(music);
+        await amp.Nudge(-5); // −45
+        await amp.Run(game);
+        await amp.Run(game);
+        Assert.Equal((Output.Headphones, -45.0), (amp.State.Output, amp.State.VolumeDb!.Value));
+        // And no louder than before the modes, when it is louder now.
+        await amp.Run(game); // remembered from here: −45
+        await amp.Run(music);
+        await amp.Nudge(4);
+        await amp.Nudge(4);
+        Assert.Equal(-37, amp.State.VolumeDb);
+        await amp.Run(game);
+        await amp.Run(game);
+        Assert.Equal((Output.Headphones, -45.0), (amp.State.Output, amp.State.VolumeDb!.Value));
+
+        // A level of the mode set last is taken back, as far as the level from before the modes. One of a mode before it is not.
+        var loud = new Mode { Name = "Loud", Input = Input.Optical, VolumeDb = -35 };
+        var quiet = new Mode { Name = "Quiet", Input = Input.Optical, VolumeDb = -60 };
+        await amp.Run(loud);
+        Assert.False(quiet.LeadsBack(amp.State, amp.Limits)); // in use along with Loud, with its level still to set
+        await amp.Run(quiet);
+        Assert.Equal(-60, amp.State.VolumeDb);
+        await amp.Run(quiet);
+        Assert.Equal((Input.Usb, -45.0), (amp.State.Input, amp.State.VolumeDb!.Value));
+        await amp.Run(quiet);
+        await amp.Run(new Mode { Name = "Dark", Led = Switch.Off });
+        await amp.Run(new Mode { Name = "Dark", Led = Switch.Off });
+        Assert.Equal((true, Input.Usb, -60.0), (amp.State.Led, amp.State.Input, amp.State.VolumeDb!.Value));
+
+        // Nothing goes up above the ceiling.
+        await amp.Nudge(6);
+        amp.Limits = new Limits { HeadphonesCeilingDb = -58 };
+        await amp.Run(quiet); // −54, above the ceiling of now, down to −60
+        await amp.Run(quiet);
+        Assert.Equal(-58, amp.State.VolumeDb);
+    }
+
+    [Fact]
+    public async Task A_mode_that_is_already_so_has_nothing_to_go_back_to()
+    {
+        var (amp, seen, _) = await Connected();
+        var usb = new Mode { Name = "Desk", Input = Input.Usb, Output = Output.Headphones };
+        Assert.True(usb.Matches(amp.State));
+        seen.Clear();
+        await amp.Run(usb);
+        Assert.False(amp.State.CanGoBack);
+        Assert.Empty(seen);
+    }
+
     [Fact]
     public async Task A_newer_target_replaces_an_older_one_and_mute_ends_a_rise()
     {

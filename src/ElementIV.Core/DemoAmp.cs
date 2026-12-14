@@ -31,6 +31,7 @@ public sealed class DemoAmp : IAmp
     private double _nudge; // what is still to be turned down
     private bool _nudging;
     private double? _riseTo; // where upward turns are heading, until they arrive or something else is asked
+    private Home? _home; // how things were before modes were picked, for a second press of a mode
 
     public AmpState State { get; private set; } = new();
 
@@ -162,9 +163,26 @@ public sealed class DemoAmp : IAmp
         _profile = id;
     });
 
+    /// <summary>Sets a mode, or goes back to how things were before modes were picked when that is what a press of it does (<see cref="Mode.LeadsBack"/>).</summary>
     public Task Run(Mode mode) => Do(async () =>
     {
         if (mode.IsEmpty) throw new InvalidOperationException("Nothing is chosen for this mode.");
+        var now = Snapshot();
+        var going = now.CanGoBack;
+        if (mode.LeadsBack(now, Limits))
+        {
+            await GoHome(_home!);
+            _home = null;
+            return;
+        }
+        var before = Setup();
+        await Set(mode);
+        var home = (going ? _home! : new Home()).With(before, Setup(), mode);
+        _home = home.IsEmpty ? null : home;
+    });
+
+    private async Task Set(Mode mode)
+    {
         var from = _output;
         var to = mode.Output ?? from;
         var target = mode.VolumeDb is { } wanted ? Math.Min(Volume.RoundHalf(wanted), Limits.CeilingOf(to)) : (double?)null;
@@ -184,16 +202,80 @@ public sealed class DemoAmp : IAmp
         if (mode.Crossfeed != Switch.Leave) { await Pause(); _crossfeed[to] = mode.Crossfeed == Switch.On; }
         if (mode.Led != Switch.Leave) { await Pause(); _led = mode.Led == Switch.On; }
         Publish();
-        while (target is { } goal && _level[to] != goal)
+        if (target is { } goal) await Walk(to, goal);
+        if (target is null && lowered is { } cap) Tell($"Switched to {Name(to)}", $"Their volume was lowered to {Volume.Format(cap)} dB before the switch.");
+    }
+
+    /// <summary>
+    /// The way back, in the order a mode is set in, with the rules of the real amp for the volume:
+    /// no output is left louder than before the modes, an output that comes back comes on quietly
+    /// and is turned up again to where it was set, and a level that the mode set last put in place
+    /// of another is taken back. The level of the other output is only ever turned down.
+    /// </summary>
+    private async Task GoHome(Home home)
+    {
+        var from = _output;
+        var to = home.Output ?? from;
+        var other = to == Output.Headphones ? Output.Speakers : Output.Headphones;
+        var (mine, theirs) = (home.Of(to), home.Of(other));
+        double? goal = null; // where the output we end on is taken; null: its level is left alone
+        if (to != from)
         {
-            var step = Volume.NextStep(_level[to], goal - _level[to], Limits.CeilingOf(to));
+            goal = mine.LevelDb is { } before ? Math.Min(Volume.RoundHalf(before), _level[to]) : _level[to];
+            await LowerBeforeSwitch(to, Limits.StartOf(to) is { } start ? Math.Min(goal.Value, start) : goal);
+        }
+        else if (home.Own is { } own && own.Output == to)
+        {
+            goal = Math.Min(Volume.RoundHalf(own.LevelDb), mine.LevelDb ?? own.LevelDb);
+            if (_level[to] > goal) await Walk(to, goal.Value);
+        }
+        // The simulated amp keeps one EQ profile for both outputs.
+        if ((mine.ProfileId ?? theirs.ProfileId) is { } id && id != _profile)
+        {
+            if (_profiles.All(p => p.Id != id)) throw new InvalidOperationException($"The amp has no EQ profile {id}.");
+            await Pause();
+            _profile = id;
+        }
+        foreach (var (output, part) in new[] { (other, theirs), (to, mine) })
+        {
+            if (to == from || output != from) continue; // what belongs to the output being left, while it is still live
+            if (part.Loudness is { } loudness && loudness != _loudness[output]) { await Pause(); _loudness[output] = loudness; }
+            if (part.Crossfeed is { } crossfeed && crossfeed != _crossfeed[output]) { await Pause(); _crossfeed[output] = crossfeed; }
+        }
+        if (home.Input is { } input && input != _input) { await Pause(); _input = input; }
+        if (to != from) { await Pause(); _output = to; }
+        foreach (var (output, part) in new[] { (other, theirs), (to, mine) })
+        {
+            if (to != from && output == from) continue;
+            if (part.Loudness is { } loudness && loudness != _loudness[output]) { await Pause(); _loudness[output] = loudness; }
+            if (part.Crossfeed is { } crossfeed && crossfeed != _crossfeed[output]) { await Pause(); _crossfeed[output] = crossfeed; }
+        }
+        if (home.Led is { } led && led != _led) { await Pause(); _led = led; }
+        Publish();
+        if (goal is { } level && _level[to] < Math.Min(level, Limits.CeilingOf(to))) await Walk(to, Math.Min(level, Limits.CeilingOf(to)));
+        if (theirs.LevelDb is { } quiet && _level[other] > quiet) await Walk(other, quiet);
+    }
+
+    /// <summary>Takes an output to a level in the steps the amp takes, never above its ceiling.</summary>
+    private async Task Walk(Output output, double goal)
+    {
+        while (_level[output] != goal)
+        {
+            var step = Volume.NextStep(_level[output], goal - _level[output], Limits.CeilingOf(output));
             if (step == 0) break;
             await Pause();
-            _level[to] += step;
+            _level[output] += step;
             Publish();
         }
-        if (target is null && lowered is { } cap) Tell($"Switched to {Name(to)}", $"Their volume was lowered to {Volume.Format(cap)} dB before the switch.");
-    });
+    }
+
+    /// <summary>Everything a mode can change, as it is now.</summary>
+    private Setup Setup()
+    {
+        return new Setup { Output = _output, Input = _input, Led = _led, Headphones = Of(Output.Headphones), Speakers = Of(Output.Speakers) };
+
+        OutputSetup Of(Output output) => new() { ProfileId = _profile, LevelDb = _level[output], Loudness = _loudness[output], Crossfeed = _crossfeed[output] };
+    }
 
     public Task Refresh() => _link == Link.Connected ? Do(Pause) : LookAgain();
 
@@ -269,22 +351,26 @@ public sealed class DemoAmp : IAmp
 
     private static string Name(Output output) => output == Output.Headphones ? "headphones" : "speakers";
 
-    private AmpState Snapshot() => new()
+    private AmpState Snapshot()
     {
-        Link = _link,
-        Firmware = "demo",
-        Output = _output,
-        Input = _input,
-        HeadphonesDb = _level[Output.Headphones],
-        SpeakersDb = _level[Output.Speakers],
-        Muted = _muted[_output],
-        Loudness = _loudness[_output],
-        Crossfeed = _crossfeed[_output],
-        Led = _led,
-        Filter = _filter,
-        Profiles = _profiles,
-        ActiveProfile = _profile,
-    };
+        var state = new AmpState
+        {
+            Link = _link,
+            Firmware = "demo",
+            Output = _output,
+            Input = _input,
+            HeadphonesDb = _level[Output.Headphones],
+            SpeakersDb = _level[Output.Speakers],
+            Muted = _muted[_output],
+            Loudness = _loudness[_output],
+            Crossfeed = _crossfeed[_output],
+            Led = _led,
+            Filter = _filter,
+            Profiles = _profiles,
+            ActiveProfile = _profile,
+        };
+        return state with { BackFrom = _home is { } home && home.IsAlive(state, Limits) ? home.Via : null };
+    }
 
     private void Publish()
     {

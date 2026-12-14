@@ -81,13 +81,27 @@ public sealed class AmpViewModel : Observable
             Modes.Add(new ModeItem(mode, ModeText.Label(mode, place),
                 run: new Command(() => Fire(_amp.Run(mode))),
                 edit: new Command(() => EditModeRequested?.Invoke(place)),
-                remove: new Command(() => RemoveModeRequested?.Invoke(place)))
-            {
-                IsActive = mode.Matches(_state),
-            });
+                remove: new Command(() => RemoveModeRequested?.Invoke(place))));
         }
+        LightModes();
         Raise(nameof(HasModes));
         ModesChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Which modes are in use, and for which of them a click leads back to how the amp was set
+    /// before modes were picked.
+    /// </summary>
+    private void LightModes()
+    {
+        // The state was put together with the limits of its time. A ceiling moved since can take the
+        // mode that was set last out of use, and then nothing leads back from it any more.
+        var state = _state.BackFrom is { } last && !last.Matches(_state, _amp.Limits) ? _state with { BackFrom = null } : _state;
+        foreach (var mode in Modes)
+        {
+            mode.IsActive = mode.Mode.Matches(state, _amp.Limits);
+            mode.GoesBack = mode.Mode.LeadsBack(state, _amp.Limits);
+        }
     }
 
     public ICommand VolumeUp { get; }
@@ -155,6 +169,7 @@ public sealed class AmpViewModel : Observable
         {
             if (_amp.Limits == value) return;
             _amp.Limits = value;
+            LightModes(); // a mode that is only a level is in use at that level or, if that is lower, at the ceiling
             RaiseAll();
             LimitsChanged?.Invoke();
         }
@@ -321,7 +336,7 @@ public sealed class AmpViewModel : Observable
             foreach (var profile in profiles) Profiles.Add(new ProfileItem(profile, new Command(() => Fire(_amp.ActivateProfile(profile.Id)))));
         }
         foreach (var profile in Profiles) profile.IsActive = profile.Id == state.ActiveProfile;
-        foreach (var mode in Modes) mode.IsActive = mode.Mode.Matches(state);
+        LightModes();
         if (_target is { } target && Math.Abs(target - Fraction) < 0.004) _target = null; // arrived
         RaiseAll();
         StateChanged?.Invoke();
@@ -356,7 +371,7 @@ public sealed class ProfileItem(EqProfile profile, ICommand select) : Observable
 
 public sealed class ModeItem(Mode mode, string label, ICommand run, ICommand edit, ICommand remove) : Observable
 {
-    private bool _isActive;
+    private bool _isActive, _goesBack;
 
     public Mode Mode => mode;
 
@@ -381,4 +396,17 @@ public sealed class ModeItem(Mode mode, string label, ICommand run, ICommand edi
         get => _isActive;
         set => Set(ref _isActive, value);
     }
+
+    /// <summary>A press now does not set the mode again: it goes back to how the amp was set before modes were picked.</summary>
+    public bool GoesBack
+    {
+        get => _goesBack;
+        set
+        {
+            if (Set(ref _goesBack, value)) Raise(nameof(Hint));
+        }
+    }
+
+    /// <summary>What hovering over it says when a press does something other than set the mode.</summary>
+    public string? Hint => _goesBack ? "Click again to go back to how the amp was set before" : null;
 }

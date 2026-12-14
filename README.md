@@ -53,7 +53,29 @@ have one the views and the tray menu have no place for them.
 - **The order** of the row is set with the arrows in Settings. There can be ten modes.
 
 A mode is lit while the amp is set the way the mode sets it. The volume does not count for that:
-it stays lit while you turn it up or down. A mode without a title shows its symbol alone.
+it stays lit while you turn it up or down. The one exception is a mode that sets nothing but a
+volume: it is lit while the live output is at that volume. A mode without a title shows its
+symbol alone.
+
+**A second click on a lit mode goes back.** When you pick a mode, the app remembers how the amp
+was set just before: output, input, EQ profile, loudness, crossfeed and the LED, as far as the
+mode changes them. A click on the lit mode puts that back.
+
+- Going from one mode to the next does not replace what is remembered. After Game, then Movies,
+  then Music, a second click on Music goes straight back to the setup from before Game.
+- A mode the amp was already set like has nothing to go back to. If the amp was in Game's setup
+  and you pick Movies, a second click on Movies goes back to Game's setup.
+- Changing something by hand that the last mode set (its input, say) ends that. The mode is no
+  longer lit, and the next mode you pick remembers the setup it is picked from. The volume can be
+  turned freely.
+- The volume is not simply put back, because what is remembered can be many modes old. See
+  "What keeps ears and speakers safe" below.
+- A lit mode goes back only when there is nothing left for it to set. Two modes that differ only
+  in their volume (Day at −25 dB, Night at −45 dB) are lit at the same time, because the volume
+  does not count for that. With Day set, a click on Night turns the volume down, and a second
+  click on Night goes back. A lit mode says which it is when you point at it.
+- What is remembered is kept when the app is closed, and the amp is asked how it is set before
+  the app decides, so a change made on the amp itself counts too.
 
 ## What keeps ears and speakers safe
 
@@ -67,6 +89,14 @@ it stays lit while you turn it up or down. A mode without a title shows its symb
 - **Modes keep to the same rules.** A level in a mode stops at the ceiling of its output, in the
   editor and again when the mode is used, and a mode that switches to headphones turns them down
   first. Making or changing a mode changes nothing on the amp; using one does.
+- **Going back never surprises with volume.** It leaves no output louder than it was before the
+  modes, and it turns one up in two cases only. Headphones that come back come on at −40 dB or
+  quieter and are then turned up again to where they were set. And if the mode you go back from
+  had put its own volume in place of yours (Night at −45 dB), yours is brought back. Both in
+  steps, and never above the ceiling. Otherwise the volume you are listening at stays where it
+  is, and an output that is not the live one afterwards is only ever turned down. If an EQ
+  profile to go back to has been deleted, the app says so, switches nothing, and keeps what it
+  remembers.
 
 ## Build, test, run
 
@@ -104,7 +134,8 @@ profile's number on the amp.
 
 `"port": "auto"` finds the amp by itself; `"port": "COM7"` names the port if that ever picks the
 wrong one. The `amp` part is the app's own: the output offset to go back to after a mute, how
-the LED was on before it was switched off, and what the self-test found.
+the LED was on before it was switched off, what the self-test found, and under `home` how the amp
+was set before modes were picked.
 
 Two logs are kept in the same folder. `amp.log` has a few lines per use: when the port was
 opened and given back, what was changed, what went wrong. `crash.log` says what happened if the

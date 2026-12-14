@@ -48,6 +48,11 @@ public interface IAmp : IAsyncDisposable
 
     Task ActivateProfile(string id);
 
+    /// <summary>
+    /// What a press of a mode does. It sets the mode. Or, when the mode is in use already, a
+    /// press would find nothing to set, and it is remembered how the amp was set before modes
+    /// were picked (<see cref="Mode.LeadsBack"/>), it goes back to that.
+    /// </summary>
     Task Run(Mode mode);
 
     /// <summary>Reads everything again: the amp does not report what is changed on its own knob.</summary>

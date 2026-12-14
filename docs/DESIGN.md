@@ -34,7 +34,8 @@ ring show the level the amp reported, with a small mark where the pointer asked 
 - An output that is not live is turned down to its start level before it is switched to. Down
   first, then switch: the old level is never heard.
 - A mode sets things in a fixed order: down, EQ profile (the one step the amp can refuse, so it
-  comes before anything is switched), input, output, switches, up.
+  comes before anything is switched), input, output, switches, up. Going back from a mode keeps
+  to the same order (see "A second click goes back").
 - Down is immediate. Up is paced (`MoveTo`), and a newer request replaces an older one, so
   letting go of the bar, turning down, or muting ends a rise at once.
 - Upward turns from the wheel or the + button add up to a target that is never more than 6 dB
@@ -177,6 +178,79 @@ is shown in the panel, the widget, the tray menu and the list in Settings.
 There can be ten modes: two rows of the panel. More would be a list to read, and a mode is for
 not having to.
 
+## A second click goes back
+
+A click on a mode that is lit puts the amp back the way it was before modes were picked.
+
+- **One setup is remembered, not a row of them.** After Game, then Movies, then Music, a second
+  click on Music goes to the setup from before Game, not to Movies. Stepping back through the
+  modes one by one was the first idea and was turned down: the point of the second click is
+  "what I had", and that is one thing.
+- **Only what modes changed is kept** (`Home`). A mode pressed from a setup of the user's own
+  starts a new record; every further mode adds what it changes, and what is in there already
+  stays, because it is older and so it is from before (`Home.With`). A record with nothing in it
+  is not kept: a mode the amp was already set like has nothing to go back to.
+- **What a mode changed is found by looking**, not by reading its fields: everything a mode can
+  change is noted before and after (`ElementAmp.Snapshot`), and the difference is recorded. An
+  EQ profile can bring its own loudness and crossfeed along, and those are put back as well. One
+  thing is recorded that did not change: the level of the output that was left, because that is
+  the loudest it may be when it comes back.
+- **The record is good while the last mode is still in use** (`Home.IsAlive`). It holds what that
+  mode sets (`Via`), so this is asked the way "is the mode lit" is, and it has the same answer
+  when the app has been closed in between or the mode has been edited since. Anything set
+  by hand that takes the last mode out of use ends it, and the next mode starts a new record
+  from where the amp is then. Turning the volume does not, because the volume does not count
+  for a mode being lit.
+- **The amp is asked first.** Whether the mode is in use, and whether the record is still good,
+  is decided on a reading taken for the press, not on what the views show. The app does not
+  watch the amp, and its own knob may have been used since.
+- **Back in the order a mode is set in** (`ElementAmp.GoHome`): down first; the EQ profiles of
+  both outputs, the step that can be refused, before anything is switched; loudness and
+  crossfeed of the output that is left while it is still the live one; input; output; the other
+  switches and the LED; up last.
+- **The levels in the record are limits, not goals.** Everything else is simply put back, but
+  the record can be many modes old, and a level is the one setting that can startle. A day of
+  going from mode to mode, other headphones since the morning, and then a click that takes the
+  output being listened to back up to the morning's level: that must not happen. So no output is
+  left louder than it was before the modes, and one is turned up in two cases only. An output
+  that comes back has been turned down to the level an output may come on at, and is turned up
+  again to where it was set a moment ago, which undoes the app's own step and nothing else. And
+  if the mode that was set last put a level of its own in place of another (`Home.Own`, replaced
+  by every further mode), that one is brought back: taking back "Night at −45 dB" is what the
+  second click on Night asks for, which cannot be said of a level from three modes ago. Both stop
+  at the ceiling. The output that is not live at the end is only ever turned down.
+- **A press goes back only when it would find nothing to set** (`Mode.LeadsBack`). The level does
+  not count for a mode being lit, so Day at −25 dB and Night at −45 dB are lit together, and a
+  click on Night while Day is set has to turn the volume down. A lit mode with a level therefore
+  leads back only while the output is at that level. The exception is the mode that was set
+  last: where its level has been turned to since is the volume control's business, and its
+  second click goes back from wherever that is. The state says which mode that is
+  (`AmpState.BackFrom`), so the views and the amp code ask the same function, and a lit mode's
+  tooltip says "Click again to go back" only where a click does.
+- **A refusal loses nothing.** If a profile to go back to is gone, the way back stops before
+  anything is switched, the notice says why, and the record is kept. A mode that cannot be set
+  leaves the record as it was, too.
+- **A mode that is only a level** is in use while the live output is at that level, or at the
+  ceiling if it asks for more. Before this it counted as always in use, which made it lit all the
+  time and would have made every click on it a click to go back.
+- **It is kept with the other things the app remembers about the amp** (`AmpMemory.Home`,
+  `amp.home` in the settings file), so it is still there after a restart. The Stream Deck plugin
+  keeps its own in the same way. The two are not shared.
+- **The demo amp has the same rule**, so the app behaves the same with `--simulate` and in the
+  tests of the views.
+- **What it does not cover.** A mode that fails half-way (the cable pulled between two of its
+  steps) leaves the amp between two setups, and nothing is recorded for it. The next press of the
+  mode completes it and remembers the setup it starts from then, so what the failed press had
+  already changed is not gone back to. A way back that fails before anything was switched keeps
+  its record, and the next press tries again. One that fails later leaves the mode out of use,
+  so the next press sets the mode again, from where the amp is then.
+
+Writing the way back turned up a fault in the way there. Input and output are in the same group
+of the amp's settings, and firmware that resets what a write leaves out is sent the whole group,
+as it was read. Two such writes in a row from one reading, and the second takes back the first:
+a mode that set both input and output ended on the old input. The group is now read again in
+between (`ElementAmp.Reread`), on that firmware only.
+
 ## Windows that are placed by hand
 
 The panel and the widget have no title bar and are see-through around their rounded corners, so
@@ -254,7 +328,7 @@ memory; that build has to be made on Windows.
   was the one control that did not work: a click on a profile closed the list first, which took
   the row out of the window in the middle of its own click, and nothing was picked
   (`Pickers.CloseAfterClick` is the repair).
-- The tests were checked by breaking the code on purpose, in 107 places so far, and confirming
+- The tests were checked by breaking the code on purpose, in 178 places so far, and confirming
   that each break makes a test fail.
 
 What these tests cannot see:

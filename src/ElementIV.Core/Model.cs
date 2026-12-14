@@ -43,6 +43,15 @@ public sealed record AmpState
     public IReadOnlyList<EqProfile> Profiles { get; init; } = [];
     public string? ActiveProfile { get; init; }
 
+    /// <summary>
+    /// The mode that was set last, while a press can still lead back from it to how the amp was
+    /// set before modes were picked: that is remembered, and nobody has set anything by hand since.
+    /// Null: a press of a mode sets it. Which presses lead back is <see cref="Mode.LeadsBack"/>.
+    /// </summary>
+    public Mode? BackFrom { get; init; }
+
+    public bool CanGoBack => BackFrom is not null;
+
     /// <summary>The level of the output that is live.</summary>
     public double? VolumeDb => LevelOf(Output);
 
@@ -86,16 +95,24 @@ public sealed record Mode
     public Switch Crossfeed { get; init; }
     public Switch Led { get; init; }
 
-    public bool IsEmpty => Input is null && Output is null && ProfileId is null && VolumeDb is null
-                           && Loudness == Switch.Leave && Crossfeed == Switch.Leave && Led == Switch.Leave;
+    public bool IsEmpty => VolumeDb is null && SetsNothingButALevel;
+
+    /// <summary>A mode that is a level and nothing else. Its level is all there is to tell whether it is in use.</summary>
+    public bool SetsOnlyALevel => VolumeDb is not null && SetsNothingButALevel;
+
+    private bool SetsNothingButALevel => Input is null && Output is null && ProfileId is null
+                                         && Loudness == Switch.Leave && Crossfeed == Switch.Leave && Led == Switch.Leave;
 
     /// <summary>
     /// Whether the amp is set the way this mode sets it. The level does not count: that is the
     /// volume control's business, and a mode stays "in use" while the user turns it up or down.
+    /// The one exception is a mode that sets nothing but a level. It is in use while the output
+    /// that is live is at that level, or at its ceiling if the mode asks for more than that.
     /// </summary>
-    public bool Matches(AmpState state)
+    public bool Matches(AmpState state, Limits? limits = null)
     {
         if (IsEmpty || state.Link != Link.Connected) return false;
+        if (SetsOnlyALevel) return LevelIsSo(state, limits);
         return (Input is null || Input == state.Input)
                && (Output is null || Output == state.Output)
                && (ProfileId is null || ProfileId == state.ActiveProfile)
@@ -103,6 +120,26 @@ public sealed record Mode
 
         static bool Fits(Switch wanted, bool actual) => wanted == Switch.Leave || (wanted == Switch.On) == actual;
     }
+
+    /// <summary>The output that is live is at this mode's level, or at its ceiling if the mode asks for more than that.</summary>
+    private bool LevelIsSo(AmpState state, Limits? limits) =>
+        VolumeDb is { } wanted && state.VolumeDb is { } level
+        && Math.Abs(level - Math.Min(Volume.RoundHalf(wanted), (limits ?? new Limits()).CeilingOf(state.Output))) < 0.25;
+
+    /// <summary>
+    /// Whether a press of this mode goes back instead of setting it: there is something to go
+    /// back to, the mode is in use, and a press would find nothing to set.
+    ///
+    /// A level is the one thing a mode in use can still have to set, because the level does not
+    /// count for being in use. Day and Night that differ in nothing but their level are both in
+    /// use at once, and a press of Night has to turn it down, not go back. So a mode with a level
+    /// leads back only while the output is at that level. The exception is the mode that was set
+    /// last: where its level has been turned to since is the volume control's business, and a
+    /// second press of it goes back from wherever that is.
+    /// </summary>
+    public bool LeadsBack(AmpState state, Limits? limits = null) =>
+        state.BackFrom is { } last && Matches(state, limits)
+        && (VolumeDb is null || this with { Name = "", Symbol = default } == last || LevelIsSo(state, limits));
 }
 
 public enum NoticeKind { Info, Failure }

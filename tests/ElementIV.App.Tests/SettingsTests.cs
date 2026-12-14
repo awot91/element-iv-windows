@@ -47,6 +47,14 @@ public class SettingsTests : IDisposable
             {
                 HeadphonesOffsetBeforeMute = -2.5, LedOnMode = "5 MIN STANDBY", TestedFirmware = "2.4.0",
                 Capabilities = new ElementIV.Serial.Capabilities { PartialUpdates = false, ValueForm = ElementIV.Serial.ValueForm.Current, Audition = false },
+                Home = new Home
+                {
+                    Output = Output.Headphones, Input = Input.Usb, Led = false,
+                    Headphones = new HomeOutput { ProfileId = "1", LevelDb = -27.5, Loudness = true, Crossfeed = false },
+                    Speakers = new HomeOutput { LevelDb = -18 },
+                    Via = new Mode { Input = Input.Optical, Output = Output.Speakers, ProfileId = "3", VolumeDb = -30, Loudness = Switch.Off, Led = Switch.On },
+                    Own = new OwnLevel(Output.Speakers, -18),
+                },
             },
         };
         Loaded().Update(_ => written);
@@ -81,6 +89,43 @@ public class SettingsTests : IDisposable
         Assert.Equal(new Limits(), read.Limits); // what the file does not say keeps its default
         Assert.Equal("auto", read.Port);
         Assert.Null(read.Amp.Capabilities); // the self-test has not run: not the same as having found the usual
+    }
+
+    [Fact]
+    public void What_there_is_to_go_back_to_is_read_as_far_as_it_makes_sense()
+    {
+        Directory.CreateDirectory(_folder);
+        // As the app writes it, here with the profile as the number it is on the amp.
+        File.WriteAllText(File_, """
+            { "amp": { "home": { "output": "Headphones", "headphones": { "levelDb": -26, "profileId": 1 }, "via": { "input": "Optical", "output": "Speakers" } } } }
+            """);
+        var home = Assert.IsType<Home>(Loaded().Current.Amp.Home);
+        Assert.Equal((Output.Headphones, (Input?)null, -26.0, "1"), (home.Output, home.Input, home.Headphones.LevelDb, home.Headphones.ProfileId));
+        Assert.True(home.Speakers.IsEmpty);
+        Assert.Equal(new Mode { Input = Input.Optical, Output = Output.Speakers }, home.Via);
+        Assert.Null(home.Own);
+
+        // The level the last mode put its own in place of: both halves or nothing.
+        const string night = """ "headphones": { "levelDb": -26 }, "via": { "volumeDb": -45, "led": "Off" } """;
+        File.WriteAllText(File_, $$"""{ "amp": { "home": { {{night}}, "own": { "output": "Headphones", "levelDb": -26 } } } }""");
+        Assert.Equal(new OwnLevel(Output.Headphones, -26), Loaded().Current.Amp.Home!.Own);
+        File.WriteAllText(File_, $$"""{ "amp": { "home": { {{night}}, "own": { "levelDb": -26 } } } }""");
+        Assert.Null(Loaded().Current.Amp.Home!.Own);
+        File.WriteAllText(File_, $$"""{ "amp": { "home": { {{night}}, "own": { "output": "Headphones" } } } }""");
+        Assert.Null(Loaded().Current.Amp.Home!.Own);
+        Assert.Equal(-26, Loaded().Current.Amp.Home!.Headphones.LevelDb); // the rest of it is read all the same
+
+        // Without the mode it came from there is no telling whether it still applies; with nothing in it there is nothing to do.
+        File.WriteAllText(File_, """{ "amp": { "home": { "output": "Headphones" } } }""");
+        Assert.Null(Loaded().Current.Amp.Home);
+        File.WriteAllText(File_, """{ "amp": { "home": { "via": { "input": "Optical" } } } }""");
+        Assert.Null(Loaded().Current.Amp.Home);
+        File.WriteAllText(File_, """{ "amp": { "home": { "input": "Usb", "via": { "name": "A mode that sets nothing" } } } }""");
+        Assert.Null(Loaded().Current.Amp.Home);
+        // A file from before any of this.
+        File.WriteAllText(File_, """{ "amp": { "ledOnMode": "ON" } }""");
+        Assert.Null(Loaded().Current.Amp.Home);
+        Assert.Equal("ON", Loaded().Current.Amp.LedOnMode);
     }
 
     [Fact]

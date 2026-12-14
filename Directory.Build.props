@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
     <AvaloniaVersion>12.2.1</AvaloniaVersion>
     <!-- Line numbers travel inside the program, so a crash report from somebody's PC says where. -->
     <DebugType>embedded</DebugType>

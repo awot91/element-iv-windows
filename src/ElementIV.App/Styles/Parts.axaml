@@ -62,7 +62,8 @@
       </ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="vm:ModeItem">
-          <c:StateButton Theme="{StaticResource ModeTile}" IsOn="{Binding IsActive}" Command="{Binding Run}" AutomationProperties.Name="{Binding Label}">
+          <c:StateButton Theme="{StaticResource ModeTile}" IsOn="{Binding IsActive}" Command="{Binding Run}" AutomationProperties.Name="{Binding Label}"
+                         ToolTip.Tip="{Binding Hint}">
             <!-- A right-click: the mode is the user's own, to change or to remove. -->
             <c:StateButton.ContextFlyout>
               <MenuFlyout>

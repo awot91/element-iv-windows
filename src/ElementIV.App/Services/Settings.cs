@@ -123,12 +123,15 @@ internal sealed class AmpFile
     public bool? PartialUpdates { get; set; }
     public ValueForm? ValueForm { get; set; }
     public bool? Audition { get; set; }
+    // How the amp was set before modes were picked. Nothing here: nothing to go back to.
+    public HomeFile? Home { get; set; }
 
     public static AmpFile From(AmpMemory memory) => new()
     {
         HeadphonesOffsetBeforeMute = memory.HeadphonesOffsetBeforeMute, SpeakersOffsetBeforeMute = memory.SpeakersOffsetBeforeMute,
         LedOnMode = memory.LedOnMode, TestedFirmware = memory.TestedFirmware,
         PartialUpdates = memory.Capabilities?.PartialUpdates, ValueForm = memory.Capabilities?.ValueForm, Audition = memory.Capabilities?.Audition,
+        Home = memory.Home is { } home ? HomeFile.From(home) : null,
     };
 
     public AmpMemory ToMemory() => new()
@@ -138,6 +141,63 @@ internal sealed class AmpFile
         Capabilities = PartialUpdates is { } partial
             ? new Capabilities { PartialUpdates = partial, ValueForm = ValueForm ?? Serial.ValueForm.Bare, Audition = Audition ?? true }
             : null,
+        Home = Home?.ToHome(),
+    };
+}
+
+internal sealed class HomeFile
+{
+    public Output? Output { get; set; }
+    public Input? Input { get; set; }
+    public bool? Led { get; set; }
+    public HomeOutputFile? Headphones { get; set; }
+    public HomeOutputFile? Speakers { get; set; }
+    public ModeFile? Via { get; set; }
+    public OwnLevelFile? Own { get; set; }
+
+    public static HomeFile From(Home home) => new()
+    {
+        Output = home.Output, Input = home.Input, Led = home.Led,
+        Headphones = HomeOutputFile.From(home.Headphones), Speakers = HomeOutputFile.From(home.Speakers),
+        Via = home.Via is { } via ? ModeFile.From(via) : null,
+        Own = home.Own is { } own ? new OwnLevelFile { Output = own.Output, LevelDb = own.LevelDb } : null,
+    };
+
+    /// <summary>Null when the file holds nothing that could be gone back to, or does not say after which mode.</summary>
+    public Home? ToHome()
+    {
+        var home = new Home
+        {
+            Output = Output, Input = Input, Led = Led,
+            Headphones = (Headphones ?? new HomeOutputFile()).ToPart(), Speakers = (Speakers ?? new HomeOutputFile()).ToPart(),
+            Via = Via?.ToMode() is { IsEmpty: false } via ? via with { Name = "", Symbol = default } : null,
+            Own = Own is { Output: { } output, LevelDb: { } level } && double.IsFinite(level) ? new OwnLevel(output, level) : null,
+        };
+        return home.IsEmpty || home.Via is null ? null : home;
+    }
+}
+
+/// <summary>The level the mode set last put its own in place of. See <see cref="Home.Own"/>.</summary>
+internal sealed class OwnLevelFile
+{
+    public Output? Output { get; set; }
+    public double? LevelDb { get; set; }
+}
+
+internal sealed class HomeOutputFile
+{
+    [JsonConverter(typeof(TextOrNumber))]
+    public string? ProfileId { get; set; }
+    public double? LevelDb { get; set; }
+    public bool? Loudness { get; set; }
+    public bool? Crossfeed { get; set; }
+
+    public static HomeOutputFile? From(HomeOutput part) =>
+        part.IsEmpty ? null : new() { ProfileId = part.ProfileId, LevelDb = part.LevelDb, Loudness = part.Loudness, Crossfeed = part.Crossfeed };
+
+    public HomeOutput ToPart() => new()
+    {
+        ProfileId = ProfileId, LevelDb = LevelDb is { } level && double.IsFinite(level) ? level : null, Loudness = Loudness, Crossfeed = Crossfeed,
     };
 }
 
