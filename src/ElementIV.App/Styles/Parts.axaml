@@ -1,0 +1,107 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:c="using:ElementIV.App.Controls"
+                    xmlns:vm="using:ElementIV.App.ViewModels"
+                    xmlns:core="using:ElementIV">
+  <!-- The pieces the panel and the widget both show, written once. -->
+
+  <DataTemplate x:Key="OutputSwitch" x:DataType="vm:AmpViewModel">
+    <Border Background="{StaticResource Well}" CornerRadius="8" Padding="4">
+      <UniformGrid Columns="2" ColumnSpacing="4">
+        <c:StateButton Theme="{StaticResource Segment}" IsOn="{Binding IsHeadphones}" Command="{Binding SelectHeadphones}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <c:StrokeIcon Data="{StaticResource Icon.Headphones}" Size="16" />
+            <TextBlock Text="Headphones" VerticalAlignment="Center" />
+          </StackPanel>
+        </c:StateButton>
+        <c:StateButton Theme="{StaticResource Segment}" IsOn="{Binding IsSpeakers}" Command="{Binding SelectSpeakers}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <c:StrokeIcon Data="{StaticResource Icon.Speaker}" Size="16" />
+            <TextBlock Text="Speakers" VerticalAlignment="Center" />
+          </StackPanel>
+        </c:StateButton>
+      </UniformGrid>
+    </Border>
+  </DataTemplate>
+
+  <DataTemplate x:Key="InputSwitch" x:DataType="vm:AmpViewModel">
+    <Border Background="{StaticResource Well}" CornerRadius="8" Padding="4">
+      <UniformGrid Columns="2" ColumnSpacing="4">
+        <c:StateButton Theme="{StaticResource Segment}" IsOn="{Binding IsUsb}" Command="{Binding SelectUsb}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <c:StrokeIcon Data="{StaticResource Icon.Usb}" Size="16" />
+            <TextBlock Text="USB" VerticalAlignment="Center" />
+          </StackPanel>
+        </c:StateButton>
+        <c:StateButton Theme="{StaticResource Segment}" IsOn="{Binding IsOptical}" Command="{Binding SelectOptical}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <c:StrokeIcon Data="{StaticResource Icon.Optical}" Size="16" />
+            <TextBlock Text="Optical" VerticalAlignment="Center" />
+          </StackPanel>
+        </c:StateButton>
+      </UniformGrid>
+    </Border>
+  </DataTemplate>
+
+  <DataTemplate x:Key="FilterSwitch" x:DataType="vm:AmpViewModel">
+    <Border Background="{StaticResource Well}" CornerRadius="8" Padding="4">
+      <UniformGrid Columns="3" ColumnSpacing="4">
+        <c:StateButton Theme="{StaticResource Segment}" Classes="plain" IsOn="{Binding IsFast}" Command="{Binding SelectFast}" Content="Fast" />
+        <c:StateButton Theme="{StaticResource Segment}" Classes="plain" IsOn="{Binding IsSlow}" Command="{Binding SelectSlow}" Content="Slow" />
+        <c:StateButton Theme="{StaticResource Segment}" Classes="plain" IsOn="{Binding IsMinimumPhase}" Command="{Binding SelectMinimumPhase}" Content="Min phase" />
+      </UniformGrid>
+    </Border>
+  </DataTemplate>
+
+  <DataTemplate x:Key="ModeGrid" x:DataType="vm:AmpViewModel">
+    <ItemsControl ItemsSource="{Binding Modes}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <UniformGrid Columns="5" ColumnSpacing="8" RowSpacing="8" />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:ModeItem">
+          <c:StateButton Theme="{StaticResource ModeTile}" IsOn="{Binding IsActive}" Command="{Binding Run}">
+            <StackPanel Spacing="5">
+              <c:StrokeIcon Data="{Binding Icon}" Size="20" HorizontalAlignment="Center" />
+              <TextBlock Text="{Binding Name}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="58" />
+            </StackPanel>
+          </c:StateButton>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </DataTemplate>
+
+  <!-- Something the user is told once: a safety step that was taken, a command the amp refused. -->
+  <DataTemplate x:Key="NoticeBar" x:DataType="core:Notice">
+    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+      <Border Classes="badge" Classes.failure="{Binding IsFailure}" Width="36" Height="36" CornerRadius="18" VerticalAlignment="Top">
+        <Panel>
+          <c:StrokeIcon Data="{StaticResource Icon.Info}" Size="18" IsVisible="{Binding !IsFailure}" />
+          <c:StrokeIcon Data="{StaticResource Icon.Warning}" Size="18" IsVisible="{Binding IsFailure}" />
+        </Panel>
+      </Border>
+      <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+        <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding Text}" FontSize="12" LineHeight="17" Foreground="{StaticResource InkDim}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Grid>
+  </DataTemplate>
+
+  <!-- In place of the controls while the amp cannot be reached. -->
+  <DataTemplate x:Key="OutCard" x:DataType="vm:AmpViewModel">
+    <Border Background="{StaticResource Well}" CornerRadius="10" Padding="14">
+      <StackPanel Spacing="10">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Ellipse Classes="dot out" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding OutTitle}" FontSize="14" FontWeight="SemiBold" />
+        </StackPanel>
+        <TextBlock Text="{Binding OutText}" FontSize="12" LineHeight="17" Foreground="{StaticResource InkDim}" TextWrapping="Wrap" />
+        <Button Theme="{StaticResource QuietButton}" Height="36" HorizontalAlignment="Stretch" Command="{Binding LookAgain}">
+          <TextBlock Text="Look again" FontSize="13" FontWeight="SemiBold" />
+        </Button>
+      </StackPanel>
+    </Border>
+  </DataTemplate>
+</ResourceDictionary>

@@ -1,0 +1,12 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:core="using:ElementIV"
+        x:Class="ElementIV.App.Views.NoteWindow"
+        x:DataType="core:Notice"
+        Title="Element IV" Icon="/Assets/app.ico"
+        Width="340" SizeToContent="Height" CanResize="False" ShowInTaskbar="False" ShowActivated="False" Topmost="True"
+        WindowDecorations="None" Background="Transparent" TransparencyLevelHint="Transparent" TransparencyBackgroundFallback="{StaticResource Backdrop}" WindowStartupLocation="Manual">
+  <Border Classes="card" Margin="8" CornerRadius="12" Padding="12" BoxShadow="{StaticResource WidgetShadow}" Cursor="Hand">
+    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource NoticeBar}" />
+  </Border>
+</Window>

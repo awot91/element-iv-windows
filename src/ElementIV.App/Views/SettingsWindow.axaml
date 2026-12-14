@@ -1,0 +1,75 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:ElementIV.App.Controls"
+        xmlns:vm="using:ElementIV.App.ViewModels"
+        x:Class="ElementIV.App.Views.SettingsWindow"
+        x:DataType="vm:SettingsViewModel"
+        Title="Element IV settings" Icon="/Assets/app.ico"
+        Width="440" SizeToContent="Height" CanResize="False" Background="{StaticResource Card}" WindowStartupLocation="CenterScreen">
+  <Window.Resources>
+    <DataTemplate x:Key="Limit" x:DataType="vm:LimitRow">
+      <Border Background="{StaticResource Well}" CornerRadius="8" Padding="12,10" Margin="0,0,0,6">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <StackPanel Spacing="2" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Label}" FontSize="13" />
+            <TextBlock Classes="small" Text="{Binding Help}" TextWrapping="Wrap" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <RepeatButton Theme="{StaticResource QuietButton}" Width="30" Height="30" CornerRadius="6" Command="{Binding Down}"
+                          AutomationProperties.Name="Lower">
+              <c:StrokeIcon Data="{StaticResource Icon.Minus}" Size="14" />
+            </RepeatButton>
+            <TextBlock Text="{Binding Value}" Width="74" TextAlignment="Center" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <RepeatButton Theme="{StaticResource QuietButton}" Width="30" Height="30" CornerRadius="6" Command="{Binding Up}"
+                          AutomationProperties.Name="Raise">
+              <c:StrokeIcon Data="{StaticResource Icon.Plus}" Size="14" />
+            </RepeatButton>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </DataTemplate>
+  </Window.Resources>
+
+  <StackPanel Margin="20" Spacing="16">
+    <StackPanel Spacing="8">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <c:StrokeIcon Data="{StaticResource Icon.Headphones}" Size="16" VerticalAlignment="Center" />
+        <TextBlock Text="Headphones" FontSize="14" FontWeight="SemiBold" />
+      </StackPanel>
+      <ItemsControl ItemsSource="{Binding Headphones}" ItemTemplate="{StaticResource Limit}" />
+    </StackPanel>
+
+    <StackPanel Spacing="8">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <c:StrokeIcon Data="{StaticResource Icon.Speaker}" Size="16" VerticalAlignment="Center" />
+        <TextBlock Text="Speakers" FontSize="14" FontWeight="SemiBold" />
+      </StackPanel>
+      <ItemsControl ItemsSource="{Binding Speakers}" ItemTemplate="{StaticResource Limit}" />
+    </StackPanel>
+
+    <Border Background="{StaticResource Well}" CornerRadius="8" Padding="12,10" IsVisible="{Binding CanStartWithWindows}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <StackPanel Spacing="2" VerticalAlignment="Center">
+          <TextBlock Text="Start with Windows" FontSize="13" />
+          <TextBlock Classes="small" Text="It starts the way you left it: widget or tray only." TextWrapping="Wrap" />
+        </StackPanel>
+        <c:StateButton Grid.Column="1" Theme="{StaticResource Chip}" Classes="raised" Width="64" Height="30" IsOn="{Binding StartsWithWindows}"
+                       Command="{Binding ToggleStartup}" Content="{Binding StartupCaption}" AutomationProperties.Name="Start with Windows" />
+      </Grid>
+    </Border>
+
+    <StackPanel Spacing="8" IsVisible="{Binding IsSimulated}">
+      <TextBlock Text="Preview" FontSize="14" FontWeight="SemiBold" />
+      <TextBlock Classes="hint" Text="This build drives a simulated amp, not your Element IV. Pick what the simulated amp does, to see how the app shows it." />
+      <Border Background="{StaticResource Well}" CornerRadius="8" Padding="4">
+        <UniformGrid Columns="3" ColumnSpacing="4">
+          <c:StateButton Theme="{StaticResource Segment}" Classes="plain" IsOn="{Binding IsConnected}" Command="{Binding PretendConnected}" Content="Connected" />
+          <c:StateButton Theme="{StaticResource Segment}" Classes="plain" IsOn="{Binding IsNotFound}" Command="{Binding PretendNotFound}" Content="Not found" />
+          <c:StateButton Theme="{StaticResource Segment}" Classes="plain" IsOn="{Binding IsBusy}" Command="{Binding PretendBusy}" Content="In use" />
+        </UniformGrid>
+      </Border>
+    </StackPanel>
+
+    <TextBlock Classes="small" Text="{Binding About}" />
+  </StackPanel>
+</Window>

@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>ElementIV</AssemblyName>
+    <RootNamespace>ElementIV.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/app.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <Product>Element IV</Product>
+    <AssemblyTitle>Element IV</AssemblyTitle>
+  </PropertyGroup>
+  <!--
+    Publishing for a platform (dotnet publish -c Release -r win-x64) makes a folder that runs on a PC
+    with nothing installed: the app with .NET inside it, and only the parts of .NET and Avalonia
+    that it uses. Not compressed: a compressed app is unpacked into memory at every start.
+
+    Adding -p:PublishAot=true compiles it to machine code instead, which starts faster and holds
+    less memory. That has to be done on the system it is for, with its C++ build tools installed.
+  -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile Condition="'$(PublishAot)' != 'true'">true</PublishSingleFile>
+    <PublishTrimmed>true</PublishTrimmed>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <!-- The drawing libraries come with debug symbols three times their own size. They stay behind. -->
+  <Target Name="LeaveOutNativeSymbols" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets/**" />
+    <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Themes.Simple" Version="$(AvaloniaVersion)" />
+    <ProjectReference Include="../ElementIV.Core/ElementIV.Core.csproj" />
+    <InternalsVisibleTo Include="ElementIV.App.Tests" />
+  </ItemGroup>
+</Project>

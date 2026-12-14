@@ -1,0 +1,154 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:ElementIV.App.Controls"
+             xmlns:vm="using:ElementIV.App.ViewModels"
+             x:Class="ElementIV.App.Views.PanelView"
+             x:DataType="vm:ShellViewModel">
+  <!-- View A: everything at once, in the panel that opens at the tray. -->
+  <Border Classes="card" CornerRadius="12" Padding="16" BoxShadow="{StaticResource CardShadow}">
+    <StackPanel Spacing="14">
+
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+        <Ellipse Classes="dot" Classes.ok="{Binding Amp.IsConnected}" Classes.out="{Binding Amp.IsOut}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="Element IV" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Text="{Binding Amp.Status}" FontSize="12" Foreground="{StaticResource InkDim}" VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" />
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4">
+          <Button Name="FloatButton" Theme="{StaticResource QuietButton}" Classes.outline="{Binding IsWidgetShown}" Height="32" CornerRadius="16"
+                  Padding="10,0,12,0" VerticalAlignment="Center" Command="{Binding Float}"
+                  ToolTip.Tip="Show or hide the floating widget">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <c:StrokeIcon Data="{StaticResource Icon.PopOut}" Size="15" />
+              <TextBlock Text="Float" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Theme="{StaticResource IconButton}" Command="{Binding OpenSettings}" AutomationProperties.Name="Settings" ToolTip.Tip="Settings">
+            <c:StrokeIcon Data="{StaticResource Icon.Settings}" Size="18" />
+          </Button>
+        </StackPanel>
+      </Grid>
+
+      <ContentControl Content="{Binding Amp}" ContentTemplate="{StaticResource OutCard}" IsVisible="{Binding Amp.IsOut}" />
+
+      <StackPanel Classes="controls" Spacing="14" IsVisible="{Binding !Amp.IsOut}" IsEnabled="{Binding Amp.IsConnected}">
+
+        <Border Name="VolumeBlock" Background="{StaticResource Well}" CornerRadius="10" Padding="14">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto,Auto">
+              <StackPanel Spacing="4">
+                <TextBlock Classes.off="{Binding Amp.IsMuted}" LetterSpacing="-0.8">
+                  <Run Text="{Binding Amp.Level}" FontSize="40" FontWeight="SemiBold" /><Run Text=" dB" FontSize="14" Foreground="{StaticResource InkDim}" />
+                </TextBlock>
+                <TextBlock Text="{Binding Amp.OutputCaption}" FontSize="12" Foreground="{StaticResource InkDim}" />
+              </StackPanel>
+              <Border Grid.Column="1" Classes="badge" IsVisible="{Binding Amp.AtCeiling}" Height="28" CornerRadius="14" Padding="10,0"
+                      Margin="0,0,8,0" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                  <c:StrokeIcon Data="{StaticResource Icon.Lock}" Size="13" />
+                  <TextBlock Text="Ceiling" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+              </Border>
+              <Button Grid.Column="2" Theme="{StaticResource QuietButton}" Classes.danger="{Binding Amp.IsMuted}" Width="44" Height="44"
+                      VerticalAlignment="Center" Command="{Binding Amp.ToggleMute}"
+                      AutomationProperties.Name="{Binding Amp.MuteCaption}" ToolTip.Tip="{Binding Amp.MuteCaption}">
+                <Panel>
+                  <c:StrokeIcon Data="{StaticResource Icon.Volume}" Size="20" IsVisible="{Binding !Amp.IsMuted}" />
+                  <c:StrokeIcon Data="{StaticResource Icon.VolumeOff}" Size="20" IsVisible="{Binding Amp.IsMuted}" />
+                </Panel>
+              </Button>
+            </Grid>
+
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+              <RepeatButton Theme="{StaticResource QuietButton}" Width="32" Height="32" CornerRadius="6" Command="{Binding Amp.VolumeDown}"
+                            AutomationProperties.Name="Volume down">
+                <c:StrokeIcon Data="{StaticResource Icon.Minus}" Size="16" />
+              </RepeatButton>
+              <c:LevelBar Grid.Column="1" Fraction="{Binding Amp.Fraction}" Target="{Binding Amp.Target}" MidFrom="{Binding Amp.MidFrom}"
+                          HighFrom="{Binding Amp.HighFrom}" IsMuted="{Binding Amp.IsMuted}" Surround="{StaticResource Well}"
+                          MoveCommand="{Binding Amp.MoveToFraction}" MoveEndedCommand="{Binding Amp.MoveEnded}" Cursor="Hand" />
+              <RepeatButton Grid.Column="2" Theme="{StaticResource QuietButton}" Width="32" Height="32" CornerRadius="6"
+                            Command="{Binding Amp.VolumeUp}" AutomationProperties.Name="Volume up">
+                <c:StrokeIcon Data="{StaticResource Icon.Plus}" Size="16" />
+              </RepeatButton>
+            </Grid>
+
+            <Grid Margin="40,0,40,0" ColumnDefinitions="*,*,*,*">
+              <TextBlock Classes="small" Text="{Binding Amp.ScaleLabels[0]}" />
+              <TextBlock Classes="small" Grid.Column="1" Text="{Binding Amp.ScaleLabels[1]}" />
+              <TextBlock Classes="small" Grid.Column="2" Text="{Binding Amp.ScaleLabels[2]}" />
+              <TextBlock Classes="small" Grid.Column="3" Text="{Binding Amp.ScaleLabels[3]}" />
+              <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Right"
+                          TextElement.Foreground="{StaticResource Accent}" ToolTip.Tip="The ceiling: no control goes above it">
+                <c:StrokeIcon Data="{StaticResource Icon.Lock}" Size="11" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Amp.CeilingLabel}" FontSize="11" />
+              </StackPanel>
+            </Grid>
+
+            <TextBlock Classes="hint" Classes.danger="{Binding Amp.IsMuted}" Text="{Binding Amp.LevelHint}" IsVisible="{Binding Amp.HasLevelHint}" />
+          </StackPanel>
+        </Border>
+
+        <Grid ColumnDefinitions="72,12,*">
+          <TextBlock Classes="label" Text="Output" />
+          <ContentControl Grid.Column="2" Content="{Binding Amp}" ContentTemplate="{StaticResource OutputSwitch}" />
+        </Grid>
+        <Grid ColumnDefinitions="72,12,*">
+          <TextBlock Classes="label" Text="Input" />
+          <ContentControl Grid.Column="2" Content="{Binding Amp}" ContentTemplate="{StaticResource InputSwitch}" />
+        </Grid>
+        <Grid ColumnDefinitions="72,12,*">
+          <TextBlock Classes="label" Text="DAC filter" />
+          <ContentControl Grid.Column="2" Content="{Binding Amp}" ContentTemplate="{StaticResource FilterSwitch}" />
+        </Grid>
+
+        <UniformGrid Columns="3" ColumnSpacing="8">
+          <c:StateButton Theme="{StaticResource Chip}" IsOn="{Binding Amp.Loudness}" Command="{Binding Amp.ToggleLoudness}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <c:StrokeIcon Data="{StaticResource Icon.Loudness}" Size="16" />
+              <TextBlock Text="Loudness" VerticalAlignment="Center" />
+            </StackPanel>
+          </c:StateButton>
+          <c:StateButton Theme="{StaticResource Chip}" IsOn="{Binding Amp.Crossfeed}" Command="{Binding Amp.ToggleCrossfeed}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <c:StrokeIcon Data="{StaticResource Icon.Crossfeed}" Size="16" />
+              <TextBlock Text="Crossfeed" VerticalAlignment="Center" />
+            </StackPanel>
+          </c:StateButton>
+          <c:StateButton Theme="{StaticResource Chip}" IsOn="{Binding Amp.Led}" Command="{Binding Amp.ToggleLed}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <c:StrokeIcon Data="{StaticResource Icon.Led}" Size="16" />
+              <TextBlock Text="LED" VerticalAlignment="Center" />
+            </StackPanel>
+          </c:StateButton>
+        </UniformGrid>
+
+        <StackPanel Spacing="8" IsVisible="{Binding Amp.HasProfiles}">
+          <TextBlock Classes="label" Text="EQ profile" />
+          <ItemsControl ItemsSource="{Binding Amp.Profiles}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Columns="3" ColumnSpacing="8" RowSpacing="8" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ProfileItem">
+                <c:StateButton Theme="{StaticResource Chip}" Height="40" IsOn="{Binding IsActive}" Command="{Binding Select}">
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxWidth="96" />
+                </c:StateButton>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+
+        <StackPanel Spacing="8" IsVisible="{Binding Amp.HasModes}">
+          <TextBlock Classes="label" Text="Modes" />
+          <ContentControl Content="{Binding Amp}" ContentTemplate="{StaticResource ModeGrid}" />
+        </StackPanel>
+      </StackPanel>
+
+      <Border Background="{StaticResource Well}" CornerRadius="10" Padding="12" IsVisible="{Binding Amp.HasNotice}">
+        <ContentControl Content="{Binding Amp.Notice}" ContentTemplate="{StaticResource NoticeBar}" />
+      </Border>
+    </StackPanel>
+  </Border>
+</UserControl>

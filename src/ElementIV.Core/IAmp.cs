@@ -1,0 +1,52 @@
+namespace ElementIV;
+
+/// <summary>
+/// The amp as the app sees it: a state to show and the things a user can ask for. Every request
+/// goes through one queue, one after the other, and comes back once the amp has done it or refused.
+/// </summary>
+public interface IAmp : IAsyncDisposable
+{
+    AmpState State { get; }
+
+    Limits Limits { get; set; }
+
+    /// <summary>Raised whenever <see cref="State"/> has changed. May come on any thread.</summary>
+    event Action<AmpState>? Changed;
+
+    /// <summary>Raised for things the user should be told once. May come on any thread.</summary>
+    event Action<Notice>? Noticed;
+
+    /// <summary>Starts looking for the amp. Returns at once; <see cref="Changed"/> tells the rest.</summary>
+    void Start();
+
+    /// <summary>
+    /// Turns the live output up or down by this much: a click of a button, a notch of the wheel.
+    /// Down is at once. Up goes at the pace of <see cref="MoveTo"/>, never more than
+    /// <see cref="Volume.MaxLeadDb"/> ahead of what is heard and never above the ceiling.
+    /// </summary>
+    Task Nudge(double deltaDb);
+
+    /// <summary>Moves the live output to a level, down at once and up at a pace that leaves time to let go. A newer target replaces an older one.</summary>
+    Task MoveTo(double targetDb);
+
+    Task SetMuted(bool muted);
+
+    Task Select(Output output);
+
+    Task Select(Input input);
+
+    Task SetLoudness(bool on);
+
+    Task SetCrossfeed(bool on);
+
+    Task SetLed(bool on);
+
+    Task Select(DacFilter filter);
+
+    Task ActivateProfile(string id);
+
+    Task Run(Mode mode);
+
+    /// <summary>Reads everything again: the amp does not report what is changed on its own knob.</summary>
+    Task Refresh();
+}

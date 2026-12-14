@@ -1,0 +1,12 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:ElementIV.App.Views"
+        xmlns:vm="using:ElementIV.App.ViewModels"
+        x:Class="ElementIV.App.Views.PanelWindow"
+        x:DataType="vm:ShellViewModel"
+        Title="Element IV" Icon="/Assets/app.ico"
+        Width="412" SizeToContent="Height" CanResize="False" ShowInTaskbar="False" Topmost="True"
+        WindowDecorations="None" Background="Transparent" TransparencyLevelHint="Transparent" TransparencyBackgroundFallback="{StaticResource Backdrop}" WindowStartupLocation="Manual">
+  <!-- The margin is where the shadow falls. -->
+  <v:PanelView Margin="16" />
+</Window>

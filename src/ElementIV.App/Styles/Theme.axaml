@@ -1,0 +1,293 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:c="using:ElementIV.App.Controls">
+  <!-- The colours of the design: matte black like the Element's chassis, the amber of its volume ring. -->
+  <SolidColorBrush x:Key="Card" Color="#1B1C21" />
+  <SolidColorBrush x:Key="CardLine" Color="#2E3038" />
+  <SolidColorBrush x:Key="Well" Color="#22242A" />
+  <SolidColorBrush x:Key="Raised" Color="#2E3038" />
+  <SolidColorBrush x:Key="RaisedHover" Color="#393C45" />
+  <SolidColorBrush x:Key="RaisedPressed" Color="#444752" />
+  <SolidColorBrush x:Key="Track" Color="#3A3D46" />
+  <SolidColorBrush x:Key="Ink" Color="#F3F3F5" />
+  <SolidColorBrush x:Key="InkSoft" Color="#D5D7DD" />
+  <SolidColorBrush x:Key="InkDim" Color="#A6A9B3" />
+  <SolidColorBrush x:Key="InkOff" Color="#8D909B" />
+  <SolidColorBrush x:Key="Accent" Color="#FFA62B" />
+  <SolidColorBrush x:Key="AccentInk" Color="#1A1300" />
+  <SolidColorBrush x:Key="AccentTint" Color="#2B2415" />
+  <SolidColorBrush x:Key="Good" Color="#4CC38A" />
+  <SolidColorBrush x:Key="Danger" Color="#FF6B74" />
+  <SolidColorBrush x:Key="DangerTint" Color="#3A1C20" />
+  <SolidColorBrush x:Key="Backdrop" Color="#0E1014" />
+  <!-- Windows 11 has the first, Windows 10 the second. Anywhere else the default font stands in. -->
+  <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+  <BoxShadows x:Key="CardShadow">0 3 12 0 #70000000</BoxShadows>
+  <BoxShadows x:Key="WidgetShadow">0 2 6 0 #66000000</BoxShadows>
+
+  <!-- A button that is only an icon until the pointer is on it. -->
+  <ControlTheme x:Key="IconButton" TargetType="Button">
+    <Setter Property="Width" Value="36" />
+    <Setter Property="Height" Value="36" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{StaticResource InkDim}" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+          <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
+                            HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover">
+      <Setter Property="Background" Value="{StaticResource Raised}" />
+      <Setter Property="Foreground" Value="{StaticResource Ink}" />
+    </Style>
+    <Style Selector="^:pressed">
+      <Setter Property="Background" Value="{StaticResource RaisedHover}" />
+    </Style>
+    <Style Selector="^.round">
+      <Setter Property="CornerRadius" Value="18" />
+    </Style>
+  </ControlTheme>
+
+  <!-- A plain button on the card: mute, the volume steps, "Look again", "Float". -->
+  <ControlTheme x:Key="QuietButton" TargetType="Button">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Background" Value="{StaticResource Raised}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{StaticResource Ink}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+          <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
+                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover">
+      <Setter Property="Background" Value="{StaticResource RaisedHover}" />
+    </Style>
+    <Style Selector="^:pressed">
+      <Setter Property="Background" Value="{StaticResource RaisedPressed}" />
+    </Style>
+    <Style Selector="^.well">
+      <Setter Property="Background" Value="{StaticResource Well}" />
+    </Style>
+    <Style Selector="^.well:pointerover">
+      <Setter Property="Background" Value="{StaticResource Raised}" />
+    </Style>
+    <!-- Mute while it is on. -->
+    <Style Selector="^.danger">
+      <Setter Property="Background" Value="{StaticResource DangerTint}" />
+      <Setter Property="Foreground" Value="{StaticResource Danger}" />
+    </Style>
+    <!-- "Float" while the widget is showing, the output button of the pill. -->
+    <Style Selector="^.accent">
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="{StaticResource AccentInk}" />
+    </Style>
+      <!-- "Float" while the widget is showing. -->
+    <Style Selector="^.outline">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="^.outline:pointerover">
+      <Setter Property="Background" Value="{StaticResource AccentTint}" />
+    </Style>
+    <Style Selector="^.accent:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+      <Setter Property="Opacity" Value="0.9" />
+    </Style>
+    <Style Selector="^.danger:pointerover">
+      <Setter Property="Background" Value="#4A2227" />
+    </Style>
+    <Style Selector="^:disabled">
+      <Setter Property="Opacity" Value="0.45" />
+    </Style>
+  </ControlTheme>
+
+  <!-- One option of two or three that sit in a well side by side: output, input, DAC filter. -->
+  <ControlTheme x:Key="Segment" TargetType="c:StateButton">
+    <Setter Property="Height" Value="36" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{StaticResource InkSoft}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+          <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover">
+      <Setter Property="Foreground" Value="{StaticResource Ink}" />
+    </Style>
+    <Style Selector="^:on">
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="{StaticResource AccentInk}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="^.plain:on">
+      <Setter Property="Background" Value="{StaticResource Track}" />
+      <Setter Property="Foreground" Value="{StaticResource Ink}" />
+    </Style>
+  </ControlTheme>
+
+  <!-- Something that is on or off, or one of several that can be in use: loudness, an EQ profile. -->
+  <ControlTheme x:Key="Chip" TargetType="c:StateButton">
+    <Setter Property="Height" Value="44" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Background" Value="{StaticResource Well}" />
+    <Setter Property="Foreground" Value="{StaticResource InkSoft}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+          <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover">
+      <Setter Property="Background" Value="{StaticResource Raised}" />
+    </Style>
+    <Style Selector="^.raised">
+      <Setter Property="Background" Value="{StaticResource Raised}" />
+    </Style>
+    <Style Selector="^.raised:pointerover">
+      <Setter Property="Background" Value="{StaticResource RaisedHover}" />
+    </Style>
+    <Style Selector="^:on">
+      <Setter Property="Background" Value="{StaticResource AccentTint}" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+  </ControlTheme>
+
+  <!-- A mode: lit while the amp is set its way. -->
+  <ControlTheme x:Key="ModeTile" TargetType="c:StateButton">
+    <Setter Property="Height" Value="60" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Background" Value="{StaticResource Well}" />
+    <Setter Property="Foreground" Value="{StaticResource InkSoft}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+          <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover">
+      <Setter Property="Background" Value="{StaticResource Raised}" />
+    </Style>
+    <Style Selector="^:on">
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="{StaticResource AccentInk}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+  </ControlTheme>
+
+  <!-- A row of a list that drops down: the EQ profiles of the widget. -->
+  <ControlTheme x:Key="ListRow" TargetType="c:StateButton">
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{StaticResource Ink}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+          <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover">
+      <Setter Property="Background" Value="{StaticResource Raised}" />
+    </Style>
+    <Style Selector="^:on">
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+  </ControlTheme>
+
+  <!-- The right-click menu of the tray icon. Avalonia draws it itself, so it takes the app's look. -->
+  <ControlTheme x:Key="{x:Type MenuFlyoutPresenter}" TargetType="MenuFlyoutPresenter">
+    <Setter Property="Background" Value="{StaticResource Card}" />
+    <Setter Property="BorderBrush" Value="{StaticResource CardLine}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="4" />
+    <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+          <ItemsPresenter Name="PART_ItemsPresenter" Margin="{TemplateBinding Padding}" ItemsPanel="{TemplateBinding ItemsPanel}"
+                          KeyboardNavigation.TabNavigation="Continue" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </ControlTheme>
+
+  <ControlTheme x:Key="{x:Type MenuItem}" TargetType="MenuItem">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{StaticResource Ink}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="root" Height="32" MinWidth="208" Padding="10,0" CornerRadius="4" Background="{TemplateBinding Background}">
+          <Grid ColumnDefinitions="*,Auto">
+            <ContentPresenter Name="PART_HeaderPresenter" VerticalAlignment="Center" Content="{TemplateBinding Header}"
+                              ContentTemplate="{TemplateBinding HeaderTemplate}" />
+            <Path Name="check" Grid.Column="1" Margin="20,0,0,0" VerticalAlignment="Center" IsVisible="False"
+                  Data="M1,6 L4.5,9.5 L11,2" Stroke="{DynamicResource Accent}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" />
+            <Path Name="arrow" Grid.Column="1" Margin="20,0,2,0" VerticalAlignment="Center"
+                  Data="M1,1 L5,5 L1,9" Stroke="{StaticResource InkDim}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" />
+            <Popup Name="PART_Popup" IsLightDismissEnabled="False" IsOpen="{TemplateBinding IsSubMenuOpen, Mode=TwoWay}"
+                   Placement="RightEdgeAlignedTop" HorizontalOffset="6">
+              <Border Background="{StaticResource Card}" BorderBrush="{StaticResource CardLine}" BorderThickness="1" CornerRadius="8" Padding="4">
+                <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+              </Border>
+            </Popup>
+          </Grid>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:separator">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Height="1" Margin="6,4" Background="{StaticResource CardLine}" />
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="^:selected /template/ Border#root">
+      <Setter Property="Background" Value="{StaticResource Raised}" />
+    </Style>
+    <Style Selector="^:empty /template/ Path#arrow">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="^:checked /template/ Path#check">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="^:disabled">
+      <Setter Property="Opacity" Value="0.45" />
+    </Style>
+  </ControlTheme>
+</ResourceDictionary>

@@ -1,0 +1,14 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:ElementIV.App.Views"
+        xmlns:vm="using:ElementIV.App.ViewModels"
+        x:Class="ElementIV.App.Views.WidgetWindow"
+        x:DataType="vm:ShellViewModel"
+        Title="Element IV widget" Icon="/Assets/app.ico"
+        SizeToContent="WidthAndHeight" CanResize="False" ShowInTaskbar="False" ShowActivated="False" Topmost="True"
+        WindowDecorations="None" Background="Transparent" TransparencyLevelHint="Transparent" TransparencyBackgroundFallback="{StaticResource Backdrop}" WindowStartupLocation="Manual">
+  <!-- The margin is where the shadow falls. It is kept small: nothing under it can be clicked.
+       The view is never stretched to the window; the window fits the view. So the view changes
+       size only when what it shows does, and not while a new window finds its size. -->
+  <v:WidgetView Name="View" Margin="8" HorizontalAlignment="Left" VerticalAlignment="Top" />
+</Window>
