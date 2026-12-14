@@ -83,6 +83,34 @@ public class ControlTests
     }
 
     [AvaloniaFact]
+    public void An_eq_profile_is_picked_in_the_widget_by_a_click_in_its_list_which_then_closes()
+    {
+        using var rig = new Rig();
+        rig.Shell.Start();
+        rig.Shell.View.IsExpanded = true;
+        var widget = rig.Shell.Widget!;
+        var picker = widget.Named<Button>("ProfileButton");
+        Assert.Equal("Flat", rig.Shell.Amp.ProfileName);
+
+        widget.Click(picker);
+        Assert.True(picker.Flyout!.IsOpen);
+        widget.Click(Row("Profile 2")); // with the pointer, as a person does it
+        Assert.Equal("Profile 2", rig.Shell.Amp.ProfileName);
+        Assert.False(picker.Flyout.IsOpen);
+
+        widget.Click(picker);
+        widget.Click(Row("Profile 3"));
+        Assert.Equal("Profile 3", rig.Shell.Amp.ProfileName);
+        Assert.False(picker.Flyout.IsOpen);
+
+        StateButton Row(string name)
+        {
+            Rig.Settle();
+            return widget.GetVisualDescendants().OfType<StateButton>().First(button => button.Content as string == name && button.IsEffectivelyVisible);
+        }
+    }
+
+    [AvaloniaFact]
     public void The_wheel_turns_the_volume_over_the_volume_and_nowhere_else()
     {
         using var rig = new Rig();

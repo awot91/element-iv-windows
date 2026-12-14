@@ -22,5 +22,5 @@ public partial class WidgetView : UserControl
         e.Handled = true;
     }
 
-    private void OnProfileChosen(object? sender, RoutedEventArgs e) => ProfileButton.Flyout?.Hide();
+    private void OnProfileChosen(object? sender, RoutedEventArgs e) => Pickers.CloseAfterClick(ProfileButton);
 }
