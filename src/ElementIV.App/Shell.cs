@@ -276,10 +276,11 @@ public sealed class Shell
         {
             WidgetShown = View.IsWidgetShown,
             Expanded = View.IsExpanded,
-            WidgetX = Widget?.Position.X ?? settings.WidgetX,
-            WidgetY = Widget?.Position.Y ?? settings.WidgetY,
-            WidgetWidth = Widget is null ? settings.WidgetWidth : Widget.PlacedSize?.Width,
-            WidgetHeight = Widget is null ? settings.WidgetHeight : Widget.PlacedSize?.Height,
+            // As the widget rests, which is not always where it is at this moment (WidgetWindow.Rest).
+            WidgetX = Widget is null ? settings.WidgetX : Widget.Rest?.X ?? Widget.Position.X,
+            WidgetY = Widget is null ? settings.WidgetY : Widget.Rest?.Y ?? Widget.Position.Y,
+            WidgetWidth = Widget is null ? settings.WidgetWidth : Widget.Rest?.Width,
+            WidgetHeight = Widget is null ? settings.WidgetHeight : Widget.Rest?.Height,
             PillX = Widget is null ? settings.PillX : Widget.PillHome?.X,
             PillY = Widget is null ? settings.PillY : Widget.PillHome?.Y,
         });

@@ -125,6 +125,204 @@ public class WidgetPlacementTests
         Assert.Equal(pill.BottomRight, widget.Rect().BottomRight); // it grew upwards, twice
     }
 
+    /// <summary>The headphones are turned down before they come on, and the card says so in a line of its own, for a few seconds.</summary>
+    private static void Notify(Rig rig)
+    {
+        rig.Amp.Nudge(4); // louder than headphones may come on, also when this is not the first time
+        rig.Amp.Select(Output.Speakers);
+        rig.Amp.Select(Output.Headphones);
+        Rig.Settle();
+        Assert.True(rig.Shell.Amp.HasNotice);
+    }
+
+    private static void EndNotice(Rig rig)
+    {
+        rig.Shell.Amp.EndNotice();
+        Rig.Settle();
+    }
+
+    /// <summary>How tall the pill, the card and the card with a notice on it are, and the screen they are on.</summary>
+    private static (int Pill, int Card, int Notified, PixelRect Screen) Heights()
+    {
+        using var rig = At(40, 30);
+        var widget = rig.Shell.Widget!;
+        var pill = widget.Rect().Height;
+        Toggle(rig);
+        var card = widget.Rect().Height;
+        Notify(rig);
+        return (pill, card, widget.Rect().Height, widget.Screens.Primary!.WorkingArea);
+    }
+
+    [AvaloniaFact]
+    public void A_card_that_a_notice_pushes_up_onto_the_screen_is_back_in_its_place_when_the_notice_is_gone()
+    {
+        // Above the middle, where a card opens downwards. The card fits there. With a notice on it, it does not.
+        var (_, tall, notified, screen) = Heights();
+        using var rig = At(700, screen.Bottom - tall - (notified - tall) / 2);
+        var widget = rig.Shell.Widget!;
+        var pill = widget.Rect();
+        Toggle(rig);
+        var card = widget.Rect();
+        Assert.Equal(pill.TopLeft, card.TopLeft);
+
+        for (var time = 1; time <= 3; time++)
+        {
+            Notify(rig);
+            var pushed = widget.Rect();
+            Assert.True(pushed.Y < card.Y && pushed.Bottom == screen.Bottom, $"this test needs a card that fits and a notice that does not; it is {card}, then {pushed}");
+            EndNotice(rig);
+            Assert.Equal(card, widget.Rect()); // not where its top was pushed to, and not a little further off each time
+        }
+        Toggle(rig);
+        Assert.Equal(pill, widget.Rect());
+    }
+
+    [AvaloniaFact]
+    public void A_card_that_a_notice_pushes_down_from_the_top_of_the_screen_is_back_in_its_place_too()
+    {
+        // Below the middle, where a card opens upwards. Its top is near the top of the screen, and a notice needs more than is left.
+        var (small, tall, notified, screen) = Heights();
+        using var rig = At(700, screen.Y + tall + (notified - tall) / 2 - small);
+        var widget = rig.Shell.Widget!;
+        var pill = widget.Rect();
+        Toggle(rig);
+        var card = widget.Rect();
+        Assert.Equal(pill.BottomRight, card.BottomRight);
+
+        for (var time = 1; time <= 3; time++)
+        {
+            Notify(rig);
+            var pushed = widget.Rect();
+            Assert.True(pushed.Y == screen.Y && pushed.Bottom > card.Bottom, $"this test needs a card that fits and a notice that does not; it is {card}, then {pushed}");
+            EndNotice(rig);
+            Assert.Equal(card, widget.Rect());
+        }
+        Toggle(rig);
+        Assert.Equal(pill, widget.Rect());
+    }
+
+    [AvaloniaFact]
+    public void A_card_that_is_dragged_while_a_notice_has_it_pushed_away_stays_where_it_was_dragged_to()
+    {
+        var (_, tall, notified, screen) = Heights();
+        using var rig = At(700, screen.Bottom - tall - (notified - tall) / 2); // where the card just fits below its pill
+        var widget = rig.Shell.Widget!;
+        Toggle(rig);
+        Notify(rig);
+        Assert.Equal(screen.Bottom, widget.Rect().Bottom); // pushed up
+        widget.Position = new PixelPoint(100, 60); // dragged, with the notice on it
+        Rig.Settle();
+        EndNotice(rig);
+        Assert.Equal(new PixelPoint(100, 60), widget.Rect().Position); // that is its place now, not the one before
+        Assert.Equal(tall, widget.Rect().Height);
+    }
+
+    [AvaloniaFact]
+    public void An_app_that_is_quit_while_a_notice_has_the_card_pushed_away_comes_back_with_the_card_in_its_place()
+    {
+        var (_, tall, notified, screen) = Heights();
+        using var rig = At(700, screen.Bottom - tall - (notified - tall) / 2); // where the card just fits below its pill
+        var widget = rig.Shell.Widget!;
+        Toggle(rig);
+        var card = widget.Rect();
+        Notify(rig);
+        Assert.True(widget.Rect().Y < card.Y && widget.Rect().Bottom == screen.Bottom, $"this test needs a notice that pushes the card up; it is {card}, then {widget.Rect()}");
+
+        var again = rig.Restarted();
+        Assert.Equal(card, again.Widget!.Rect());
+        again.Quit();
+    }
+
+    [AvaloniaFact]
+    public void An_app_that_is_quit_while_a_notice_is_on_the_card_does_not_take_the_card_for_one_that_belongs_further_down()
+    {
+        // Above the middle, and with a notice on it the card's own middle is below it. A card remembered
+        // as tall as that would seem to hang from the bottom of the screen, and come back lower.
+        var (_, tall, notified, screen) = Heights();
+        using var rig = At(700, 40);
+        var widget = rig.Shell.Widget!;
+        var middle = screen.Y + screen.Height / 2;
+        Toggle(rig);
+        widget.Position = new PixelPoint(700, middle - (tall + notified) / 4);
+        Rig.Settle();
+        var card = widget.Rect();
+        Notify(rig);
+        var withNotice = widget.Rect();
+        Assert.True(card.Y == withNotice.Y && card.Center.Y < middle && withNotice.Center.Y > middle, $"this test needs a card above the middle that a notice takes below it; it is {card}, then {withNotice}");
+
+        var again = rig.Restarted();
+        Assert.Equal(card, again.Widget!.Rect());
+        again.Quit();
+    }
+
+    [AvaloniaFact]
+    public void A_card_that_was_pushed_up_all_along_comes_back_from_its_corner_when_it_fits_again()
+    {
+        // Muted, the card has a line more and does not fit below its pill.
+        using var rig = At(700, 603);
+        var widget = rig.Shell.Widget!;
+        var screen = widget.Screens.Primary!.WorkingArea;
+        rig.Amp.SetMuted(true);
+        Toggle(rig);
+        Assert.True(widget.Rect().Y < 603 && widget.Rect().Bottom == screen.Bottom, $"this test needs a card that does not fit below the pill; it is {widget.Rect()}");
+
+        var again = rig.Restarted(); // an amp that is not muted: the card fits
+        Assert.Equal(new PixelPoint(700, 603), again.Widget!.Rect().Position); // at its corner, not hanging from where the pushed card ended
+        again.View.ToggleExpanded.Execute(null);
+        Rig.Settle();
+        Assert.Equal(new PixelPoint(700, 603), again.Widget!.Rect().Position); // and the pill where it was
+        again.Quit();
+    }
+
+    [AvaloniaFact]
+    public void A_widget_that_was_dragged_comes_back_where_it_was_dragged_to()
+    {
+        using var rig = At(1400, 1100);
+        var widget = rig.Shell.Widget!;
+        Toggle(rig);
+        widget.Position = new PixelPoint(220, 90);
+        Rig.Settle();
+        var card = widget.Rect();
+
+        var again = rig.Restarted();
+        Assert.Equal(card, again.Widget!.Rect());
+        again.Quit();
+    }
+
+    /// <summary>A widget on a second monitor that is then unplugged: it is brought onto the screen that is left.</summary>
+    private static PixelRect BroughtBack(Rig rig)
+    {
+        var widget = rig.Shell.Widget!;
+        widget.Position = new PixelPoint(5200, 300);
+        Rig.Settle();
+        widget.ComeBack();
+        Rig.Settle();
+        var back = widget.Rect();
+        Assert.Equal((widget.Screens.Primary!.WorkingArea.Right, 300), (back.Right, back.Y));
+        return back;
+    }
+
+    [AvaloniaFact]
+    public void A_widget_that_had_to_be_brought_back_onto_the_screen_is_remembered_where_it_was_brought_to()
+    {
+        using var rig = At(700, 300);
+        var back = BroughtBack(rig);
+        var again = rig.Restarted();
+        Assert.Equal(back, again.Widget!.Rect()); // not by the tray, as one that was left on a screen that is gone
+        again.Quit();
+    }
+
+    [AvaloniaFact]
+    public void A_widget_that_had_to_be_brought_back_onto_the_screen_opens_from_where_it_was_brought_to()
+    {
+        using var rig = At(700, 300);
+        var back = BroughtBack(rig);
+        Toggle(rig);
+        Assert.Equal(back.TopRight, rig.Shell.Widget!.Rect().TopRight);
+        Toggle(rig);
+        Assert.Equal(back, rig.Shell.Widget!.Rect());
+    }
+
     [AvaloniaFact]
     public void It_comes_back_where_it_was_left_and_remembers_where_the_pill_belongs()
     {
@@ -277,6 +475,25 @@ public class PlacementTests
         Assert.Equal(new PixelPoint(1400, 332), Placement.Resized(pill, card, Anchor.Right | Anchor.Bottom, Screen));
         Assert.Equal(new PixelPoint(1400, 100), Placement.Resized(new PixelRect(1400, 100, 376, 72), card, Anchor.TopLeft, Screen));
         Assert.Equal(new PixelPoint(1400, 440), Placement.Resized(pill, card, Anchor.TopLeft, Screen)); // would hang off the bottom: brought in
+    }
+
+    [Fact]
+    public void The_corner_that_stays_put_is_where_the_anchored_edges_meet_and_a_window_is_placed_from_it()
+    {
+        var pill = new PixelRect(1400, 900, 376, 72);
+        Assert.Equal(new PixelPoint(1400, 900), Placement.CornerOf(pill, Anchor.TopLeft));
+        Assert.Equal(new PixelPoint(1776, 900), Placement.CornerOf(pill, Anchor.Right));
+        Assert.Equal(new PixelPoint(1400, 972), Placement.CornerOf(pill, Anchor.Bottom));
+        Assert.Equal(new PixelPoint(1776, 972), Placement.CornerOf(pill, Anchor.Right | Anchor.Bottom));
+
+        var card = new PixelSize(376, 640);
+        foreach (var anchor in new[] { Anchor.TopLeft, Anchor.Right, Anchor.Bottom, Anchor.Right | Anchor.Bottom })
+        {
+            var corner = Placement.CornerOf(pill, anchor);
+            Assert.Equal(corner, Placement.CornerOf(new PixelRect(Placement.FromCorner(corner, card, anchor), card), anchor)); // of any size, from that corner
+        }
+        // Where the window would be, not where it can be: that is for whoever asks to decide.
+        Assert.Equal(new PixelPoint(1400, -60), Placement.FromCorner(new PixelPoint(1776, 580), card, Anchor.Right | Anchor.Bottom));
     }
 
     [Theory]

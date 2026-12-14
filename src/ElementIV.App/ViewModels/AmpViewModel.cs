@@ -36,7 +36,7 @@ public sealed class AmpViewModel : Observable
         SetModes([.. modes]);
         amp.Changed += state => OnUi(() => Apply(state));
         amp.Noticed += notice => OnUi(() => Show(notice));
-        _noticeTimer.Tick += (_, _) => Notice = null;
+        _noticeTimer.Tick += (_, _) => EndNotice();
 
         VolumeUp = new Command(() => Turn(1));
         VolumeDown = new Command(() => Turn(-1));
@@ -256,6 +256,9 @@ public sealed class AmpViewModel : Observable
     }
 
     public bool HasNotice => _notice is not null;
+
+    /// <summary>What a notice does by itself after a few seconds: it goes. The tests ask for it, instead of sitting through them.</summary>
+    internal void EndNotice() => Notice = null;
 
     public bool NoticeIsFailure => _notice?.Kind == NoticeKind.Failure;
 

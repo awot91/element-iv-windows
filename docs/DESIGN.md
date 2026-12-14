@@ -263,6 +263,13 @@ the app places them itself, in screen pixels (`Placement`, plain arithmetic with
   parked at the bottom opens upwards. Which corner that is, is decided when the widget is put
   somewhere, not again each time, and the pill's own place is remembered while the card is open,
   so collapsing puts it back exactly, even when the card had to be pushed onto the screen.
+- That corner is a fact of its own (`WidgetWindow._corner`), and only the user moves it. What the
+  widget shows does not always fit between the corner and the edge of the screen: a notice on a
+  card that just fitted, or on a small screen any notice at all. Then the window is pushed onto
+  the screen, and it is placed from its corner again at the next change of size. Up to 0.4.0 it
+  was placed from wherever the window was, so a card that a notice had pushed away stayed there
+  when the notice went: on a laptop the widget moved by itself, once, by as much as it took to
+  make room for notices.
 - The widget's view is never stretched to its window; the window fits the view. A new window is
   made at a size of the system's choosing and reaches the size of its content in steps, and a
   view that stretched would report each step as a change of size.
@@ -271,6 +278,11 @@ the app places them itself, in screen pixels (`Placement`, plain arithmetic with
   is not on it until the amp has been read. With the size, the corner that stays put can be put
   back where it was, and the card grows into the place it was left in. With the top left alone,
   a card in the lower half of the screen came up one line higher at every start.
+- It is remembered as it rests (`WidgetWindow.Rest`): not where it is while it is pushed away
+  from its corner, and not as tall as a notice makes it for five seconds. The corner is worked
+  out again from that at the next start, and a card with a notice on it can have its middle on
+  the other side of the screen's middle, which would make it a card that hangs from the bottom.
+  An app that is quit in such a moment comes back with the widget where it was before it.
 
 Settings and the mode editor are ordinary windows with a title bar, as tall as what is in them.
 Modes make Settings taller, and on a laptop that is soon more than the screen has:
@@ -328,7 +340,7 @@ memory; that build has to be made on Windows.
   was the one control that did not work: a click on a profile closed the list first, which took
   the row out of the window in the middle of its own click, and nothing was picked
   (`Pickers.CloseAfterClick` is the repair).
-- The tests were checked by breaking the code on purpose, in 178 places so far, and confirming
+- The tests were checked by breaking the code on purpose, in 191 places so far, and confirming
   that each break makes a test fail.
 
 What these tests cannot see:

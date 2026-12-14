@@ -11,14 +11,21 @@ namespace ElementIV.App.Views;
 /// where it is put. When it changes between pill and card, the corner nearest a corner of the
 /// screen stays where it is, so a pill parked at the bottom opens upwards; collapsing puts the
 /// pill back exactly where it was unless the card has been moved since.
+///
+/// That corner is where the user put it, and only the user moves it. When what the widget shows
+/// does not fit between the corner and the edge of the screen (a notice on a card that just
+/// fitted), the window is pushed onto the screen for as long as that lasts, and is back at its
+/// corner afterwards. Worked out from wherever the window happened to be, the push would stay.
 /// </summary>
 public partial class WidgetWindow : Window
 {
     private ShellViewModel? _shell;
     private Anchor _anchor;
+    private PixelPoint? _corner; // where the corner that stays put is; the window can be pushed away from it for a while
     private PixelPoint? _pillHome;
     private PixelPoint? _asked; // the last place this code put the window, to tell its own moves from the user's
     private PixelSize? _size; // how large the widget was when it was last put somewhere
+    private PixelRect? _rest; // where the widget rests and how large it is there: what is remembered
     private bool _quitting;
 
     public WidgetWindow()
@@ -52,8 +59,12 @@ public partial class WidgetWindow : Window
     /// <summary>Where the pill returns to when the card is collapsed, while that is known.</summary>
     public PixelPoint? PillHome => _pillHome;
 
-    /// <summary>How large the widget was, in screen pixels, where it now is: to be remembered together with that place.</summary>
-    public PixelSize? PlacedSize => _size;
+    /// <summary>
+    /// Where the widget rests and how large it is there, in screen pixels: what is to be remembered.
+    /// Not where it is while it is pushed away from its corner, and not how large a notice makes it
+    /// for a few seconds: an app that is quit in such a moment comes back as it was before it.
+    /// </summary>
+    public PixelRect? Rest => _rest;
 
     /// <summary>
     /// Puts the widget where it was left, or next to the tray when it has not been anywhere yet.
@@ -67,28 +78,30 @@ public partial class WidgetWindow : Window
         var screen = (at is { } saved ? Screens.ScreenFromPoint(saved) : null) ?? Screens.Primary ?? Screens.All.FirstOrDefault();
         if (screen is null) return;
         var size = WindowGeometry.ToPixels(this.WantedSize(), screen.Scaling);
-        PixelPoint position;
-        if (at is { } where && screen.Bounds.Contains(where))
-        {
-            var left = new PixelRect(where, was ?? size); // a file from before the size was remembered: as if it were what it is now
-            _anchor = Placement.AnchorOf(left, screen.WorkingArea);
-            position = Placement.Resized(left, size, _anchor, screen.WorkingArea);
-        }
-        else
-        {
-            position = Placement.NearTray(screen.Bounds, screen.WorkingArea, size);
-            _anchor = Placement.AnchorOf(new PixelRect(position, size), screen.WorkingArea);
-        }
+        var left = at is { } where && screen.Bounds.Contains(where)
+            ? new PixelRect(where, was ?? size) // a file from before the size was remembered: as if it were what it is now
+            : new PixelRect(Placement.NearTray(screen.Bounds, screen.WorkingArea, size), size);
+        _anchor = Placement.AnchorOf(left, screen.WorkingArea);
+        _corner = Placement.CornerOf(left, _anchor);
+        _rest = left; // as it was left, until it rests somewhere else
         _size = size;
         _pillHome = _shell is { IsExpanded: true } ? pillHome : null;
-        Place(position);
+        Place(Placement.Within(Placement.FromCorner(_corner.Value, size, _anchor), size, screen.WorkingArea));
     }
 
     /// <summary>Back onto a screen, for when a monitor it was on has gone.</summary>
     public void ComeBack()
     {
         if (!IsVisible || Working() is not { } working) return;
-        Place(Placement.Within(Position, WindowGeometry.ToPixels(ClientSize, DesktopScaling), working));
+        var size = WindowGeometry.ToPixels(ClientSize, DesktopScaling);
+        var at = Placement.Within(Position, size, working);
+        if (at != Position)
+        {
+            // It had to move, so this is its place now.
+            Place(at);
+            _corner = Placement.CornerOf(new PixelRect(at, size), _anchor);
+            _rest = new PixelRect(at, size);
+        }
         Moved?.Invoke();
     }
 
@@ -111,13 +124,16 @@ public partial class WidgetWindow : Window
         _size = size;
         if (_shell is { IsExpanded: false } && _pillHome is { } home)
         {
+            // Back to a pill: its place is where the pill was, wherever its card had to go.
             _pillHome = null;
-            Place(Placement.Within(home, size, working));
+            _corner = Placement.CornerOf(new PixelRect(home, size), _anchor);
         }
-        else
-        {
-            Place(Placement.Resized(new PixelRect(Position, WindowGeometry.ToPixels(was + around, DesktopScaling)), size, _anchor, working));
-        }
+        // From the corner, not from where the window is: it may be there only because the last size did not fit.
+        _corner ??= Placement.CornerOf(new PixelRect(Position, WindowGeometry.ToPixels(was + around, DesktopScaling)), _anchor);
+        var wanted = Placement.FromCorner(_corner.Value, size, _anchor);
+        var at = Placement.Within(wanted, size, working);
+        Place(at);
+        if (at == wanted && _shell is not { Amp.HasNotice: true }) _rest = new PixelRect(at, size);
         Moved?.Invoke();
     }
 
@@ -131,9 +147,12 @@ public partial class WidgetWindow : Window
     private void OnMoved(PixelPoint to)
     {
         if (to == _asked || !IsVisible) return;
-        // The user has dragged it. Where it is now decides which way it grows from here on.
+        // The user has dragged it. Where it is now is its place, and decides which way it grows from here on.
         _asked = null;
-        if (Working() is { } working) _anchor = Placement.AnchorOf(new PixelRect(to, WindowGeometry.ToPixels(ClientSize, DesktopScaling)), working);
+        var now = new PixelRect(to, WindowGeometry.ToPixels(ClientSize, DesktopScaling));
+        if (Working() is { } working) _anchor = Placement.AnchorOf(now, working);
+        _corner = Placement.CornerOf(now, _anchor);
+        _rest = now;
         if (_shell is { IsExpanded: true }) _pillHome = null;
         Moved?.Invoke();
     }

@@ -39,13 +39,20 @@ public static class Placement
         return anchor;
     }
 
+    /// <summary>The corner of a window that stays put: the one its anchored edges meet in.</summary>
+    public static PixelPoint CornerOf(PixelRect window, Anchor anchor) =>
+        new(anchor.HasFlag(Anchor.Right) ? window.Right : window.X, anchor.HasFlag(Anchor.Bottom) ? window.Bottom : window.Y);
+
+    /// <summary>Where the top left of a window of this size is when its anchored corner is at <paramref name="corner"/>. That can be off the screen.</summary>
+    public static PixelPoint FromCorner(PixelPoint corner, PixelSize window, Anchor anchor) =>
+        new(anchor.HasFlag(Anchor.Right) ? corner.X - window.Width : corner.X, anchor.HasFlag(Anchor.Bottom) ? corner.Y - window.Height : corner.Y);
+
     /// <summary>
     /// Where a window goes when it changes size and its anchored edges are to stay where they were:
     /// a widget at the bottom of the screen grows upwards.
     /// </summary>
     public static PixelPoint Resized(PixelRect was, PixelSize now, Anchor anchor, PixelRect working) =>
-        Within(new PixelPoint(anchor.HasFlag(Anchor.Right) ? was.Right - now.Width : was.X,
-                              anchor.HasFlag(Anchor.Bottom) ? was.Bottom - now.Height : was.Y), now, working);
+        Within(FromCorner(CornerOf(was, anchor), now, anchor), now, working);
 
     /// <summary>Next to another window: above it when that is in the lower half of the screen, below it otherwise.</summary>
     public static PixelPoint Beside(PixelRect other, PixelSize window, PixelRect working, int gap = 0)
