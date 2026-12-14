@@ -184,6 +184,11 @@ the app places them itself, in screen pixels (`Placement`, plain arithmetic with
 - The widget's view is never stretched to its window; the window fits the view. A new window is
   made at a size of the system's choosing and reaches the size of its content in steps, and a
   view that stretched would report each step as a change of size.
+- What is remembered between runs is where the widget was and how large it was there. Right
+  after a start the card is shorter than it was left: what the amp has, its EQ profiles for one,
+  is not on it until the amp has been read. With the size, the corner that stays put can be put
+  back where it was, and the card grows into the place it was left in. With the top left alone,
+  a card in the lower half of the screen came up one line higher at every start.
 
 Settings and the mode editor are ordinary windows with a title bar, as tall as what is in them.
 Modes make Settings taller, and on a laptop that is soon more than the screen has:
@@ -241,7 +246,7 @@ memory; that build has to be made on Windows.
   was the one control that did not work: a click on a profile closed the list first, which took
   the row out of the window in the middle of its own click, and nothing was picked
   (`Pickers.CloseAfterClick` is the repair).
-- The tests were checked by breaking the code on purpose, in 98 places so far, and confirming
+- The tests were checked by breaking the code on purpose, in 104 places so far, and confirming
   that each break makes a test fail.
 
 What these tests cannot see:

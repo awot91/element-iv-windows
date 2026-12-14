@@ -18,6 +18,7 @@ public partial class WidgetWindow : Window
     private Anchor _anchor;
     private PixelPoint? _pillHome;
     private PixelPoint? _asked; // the last place this code put the window, to tell its own moves from the user's
+    private PixelSize? _size; // how large the widget was when it was last put somewhere
     private bool _quitting;
 
     public WidgetWindow()
@@ -51,16 +52,34 @@ public partial class WidgetWindow : Window
     /// <summary>Where the pill returns to when the card is collapsed, while that is known.</summary>
     public PixelPoint? PillHome => _pillHome;
 
-    /// <summary>Puts the widget where it was left, or next to the tray when it has not been anywhere yet.</summary>
-    public void Restore(PixelPoint? at, PixelPoint? pillHome)
+    /// <summary>How large the widget was, in screen pixels, where it now is: to be remembered together with that place.</summary>
+    public PixelSize? PlacedSize => _size;
+
+    /// <summary>
+    /// Puts the widget where it was left, or next to the tray when it has not been anywhere yet.
+    /// Right after a start the card is shorter than it was left: what the amp has is not on it
+    /// until the amp has been read. So what is put back is the corner that stays put while the
+    /// widget changes size, worked out from where and how large it was. With only the top left to
+    /// go by, a card in the lower half of the screen would come up a line higher at every start.
+    /// </summary>
+    public void Restore(PixelPoint? at, PixelSize? was, PixelPoint? pillHome)
     {
         var screen = (at is { } saved ? Screens.ScreenFromPoint(saved) : null) ?? Screens.Primary ?? Screens.All.FirstOrDefault();
         if (screen is null) return;
         var size = WindowGeometry.ToPixels(this.WantedSize(), screen.Scaling);
-        var position = at is { } where && screen.Bounds.Contains(where)
-            ? Placement.Within(where, size, screen.WorkingArea)
-            : Placement.NearTray(screen.Bounds, screen.WorkingArea, size);
-        _anchor = Placement.AnchorOf(new PixelRect(position, size), screen.WorkingArea);
+        PixelPoint position;
+        if (at is { } where && screen.Bounds.Contains(where))
+        {
+            var left = new PixelRect(where, was ?? size); // a file from before the size was remembered: as if it were what it is now
+            _anchor = Placement.AnchorOf(left, screen.WorkingArea);
+            position = Placement.Resized(left, size, _anchor, screen.WorkingArea);
+        }
+        else
+        {
+            position = Placement.NearTray(screen.Bounds, screen.WorkingArea, size);
+            _anchor = Placement.AnchorOf(new PixelRect(position, size), screen.WorkingArea);
+        }
+        _size = size;
         _pillHome = _shell is { IsExpanded: true } ? pillHome : null;
         Place(position);
     }
@@ -89,6 +108,7 @@ public partial class WidgetWindow : Window
         if (!IsVisible || was.Width <= 0 || was.Height <= 0 || Working() is not { } working) return;
         var around = new Size(View.Margin.Left + View.Margin.Right, View.Margin.Top + View.Margin.Bottom);
         var size = WindowGeometry.ToPixels(now + around, DesktopScaling);
+        _size = size;
         if (_shell is { IsExpanded: false } && _pillHome is { } home)
         {
             _pillHome = null;

@@ -39,7 +39,7 @@ public class SettingsTests : IDisposable
     {
         var written = new Settings
         {
-            WidgetShown = false, Expanded = true, WidgetX = -1200, WidgetY = 340, PillX = -1100, PillY = 900, ToldAboutTray = true,
+            WidgetShown = false, Expanded = true, WidgetX = -1200, WidgetY = 340, WidgetWidth = 376, WidgetHeight = 586, PillX = -1100, PillY = 900, ToldAboutTray = true,
             Limits = new Limits { HeadphonesCeilingDb = -12.5, SpeakersCeilingDb = -3, HeadphonesStartDb = null, SpeakersStartDb = -30 },
             Modes = [new Mode { Name = "Late", Symbol = ModeSymbol.Night, Output = Output.Headphones, Input = Input.Optical, ProfileId = "2", VolumeDb = -47.5, Loudness = Switch.On, Crossfeed = Switch.Off }],
             Port = "COM7",

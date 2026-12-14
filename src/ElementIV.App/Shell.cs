@@ -204,7 +204,7 @@ public sealed class Shell
         {
             var settings = _store.Current;
             Widget = new WidgetWindow { DataContext = View };
-            Widget.Restore(Point(settings.WidgetX, settings.WidgetY), Point(settings.PillX, settings.PillY));
+            Widget.Restore(Point(settings.WidgetX, settings.WidgetY), Size(settings.WidgetWidth, settings.WidgetHeight), Point(settings.PillX, settings.PillY));
             Widget.Moved += SaveSoon;
         }
         Note?.Dismiss();
@@ -278,10 +278,14 @@ public sealed class Shell
             Expanded = View.IsExpanded,
             WidgetX = Widget?.Position.X ?? settings.WidgetX,
             WidgetY = Widget?.Position.Y ?? settings.WidgetY,
+            WidgetWidth = Widget is null ? settings.WidgetWidth : Widget.PlacedSize?.Width,
+            WidgetHeight = Widget is null ? settings.WidgetHeight : Widget.PlacedSize?.Height,
             PillX = Widget is null ? settings.PillX : Widget.PillHome?.X,
             PillY = Widget is null ? settings.PillY : Widget.PillHome?.Y,
         });
     }
 
     private static PixelPoint? Point(int? x, int? y) => x is { } left && y is { } top ? new PixelPoint(left, top) : null;
+
+    private static PixelSize? Size(int? width, int? height) => width is > 0 && height is > 0 ? new PixelSize(width.Value, height.Value) : null;
 }

@@ -16,6 +16,14 @@ public sealed record Settings
     public int? WidgetX { get; init; }
     public int? WidgetY { get; init; }
 
+    /// <summary>
+    /// How large it was there. The card is not the same height at every start (what the amp has is
+    /// not on it yet), and it is the corner nearest a corner of the screen that has to come back
+    /// to the same place. That takes the size as well as the top left.
+    /// </summary>
+    public int? WidgetWidth { get; init; }
+    public int? WidgetHeight { get; init; }
+
     /// <summary>Where the pill goes back to when the widget is collapsed, while that is known.</summary>
     public int? PillX { get; init; }
     public int? PillY { get; init; }
@@ -65,6 +73,8 @@ internal sealed class SettingsFile
     public bool Expanded { get; set; } = Default.Expanded;
     public int? WidgetX { get; set; }
     public int? WidgetY { get; set; }
+    public int? WidgetWidth { get; set; }
+    public int? WidgetHeight { get; set; }
     public int? PillX { get; set; }
     public int? PillY { get; set; }
     public bool ToldAboutTray { get; set; }
@@ -76,7 +86,8 @@ internal sealed class SettingsFile
     public static SettingsFile From(Settings settings) => new()
     {
         WidgetShown = settings.WidgetShown, Expanded = settings.Expanded,
-        WidgetX = settings.WidgetX, WidgetY = settings.WidgetY, PillX = settings.PillX, PillY = settings.PillY,
+        WidgetX = settings.WidgetX, WidgetY = settings.WidgetY, WidgetWidth = settings.WidgetWidth, WidgetHeight = settings.WidgetHeight,
+        PillX = settings.PillX, PillY = settings.PillY,
         ToldAboutTray = settings.ToldAboutTray,
         Limits = LimitsFile.From(settings.Limits),
         Modes = [.. settings.Modes.Select(ModeFile.From)],
@@ -91,7 +102,8 @@ internal sealed class SettingsFile
         return new()
         {
             WidgetShown = WidgetShown, Expanded = Expanded,
-            WidgetX = WidgetX, WidgetY = WidgetY, PillX = PillX, PillY = PillY,
+            WidgetX = WidgetX, WidgetY = WidgetY, WidgetWidth = WidgetWidth, WidgetHeight = WidgetHeight,
+            PillX = PillX, PillY = PillY,
             ToldAboutTray = ToldAboutTray,
             Limits = (Limits ?? new LimitsFile()).ToLimits(),
             Modes = modes,

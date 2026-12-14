@@ -142,6 +142,66 @@ public class WidgetPlacementTests
     }
 
     [AvaloniaFact]
+    public async Task A_card_comes_back_where_it_was_left_although_it_starts_out_shorter_than_it_was()
+    {
+        // At the bottom right, open, with everything an amp that is there puts on it.
+        using var rig = At(1400, 1100);
+        Toggle(rig);
+        var left = rig.Shell.Widget!.Rect();
+        rig.Shell.Quit();
+
+        // The next start: the card is shown at once, and the amp is only heard from a moment later.
+        for (var start = 1; start <= 3; start++)
+        {
+            var store = new SettingsStore(rig.Store.FilePath);
+            store.Load();
+            var amp = new DemoAmp { Latency = TimeSpan.Zero, RisePause = TimeSpan.Zero };
+            await amp.Pretend(Link.NotFound);
+            var shell = new Shell(amp, store, rig.Startup, rig.Clock);
+            shell.Start();
+            Rig.Settle();
+            var early = shell.Widget!.Rect();
+            Assert.True(early.Height < left.Height, $"this test needs a card that starts out shorter than it was left; it is {early} after {left}");
+            Assert.Equal(left.BottomRight, early.BottomRight); // the corner that stays put is where it was
+
+            await amp.Pretend(Link.Connected);
+            Rig.Settle();
+            Assert.Equal(left, shell.Widget!.Rect()); // and with the amp there it is as it was left, start after start
+            shell.Quit();
+            Rig.Settle();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task A_card_left_at_the_top_starts_out_shorter_and_grows_downwards()
+    {
+        using var rig = At(40, 30);
+        Toggle(rig);
+        var left = rig.Shell.Widget!.Rect();
+        rig.Shell.Quit();
+
+        var store = new SettingsStore(rig.Store.FilePath);
+        store.Load();
+        var amp = new DemoAmp { Latency = TimeSpan.Zero, RisePause = TimeSpan.Zero };
+        await amp.Pretend(Link.NotFound);
+        var shell = new Shell(amp, store, rig.Startup, rig.Clock);
+        shell.Start();
+        Rig.Settle();
+        Assert.Equal(left.TopLeft, shell.Widget!.Rect().TopLeft);
+        await amp.Pretend(Link.Connected);
+        Rig.Settle();
+        Assert.Equal(left, shell.Widget!.Rect());
+        shell.Quit();
+    }
+
+    [AvaloniaFact]
+    public void A_settings_file_from_before_the_size_was_remembered_puts_the_widget_where_its_corner_was()
+    {
+        using var rig = At(700, 650); // only the top left is known, as in files written by 0.2
+        Assert.Equal(new PixelPoint(700, 650), rig.Shell.Widget!.Rect().Position);
+    }
+
+    [AvaloniaFact]
     public void A_widget_left_on_a_screen_that_is_gone_comes_back_by_the_tray()
     {
         using var rig = At(5200, 300); // a second monitor that is no longer there
