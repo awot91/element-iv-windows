@@ -551,8 +551,13 @@ public sealed class ElementAmpTests : IAsyncDisposable
     [Fact]
     public async Task A_read_waits_for_the_amp_and_tells_what_was_changed_on_the_amp_itself()
     {
-        var amp = await Connected();
-        await Pause();
+        // "Just read" is a second here. A reading of the amp is three commands, and on Windows the
+        // pauses between them are as long as a tick of the system's timer, whatever was asked for:
+        // with the few milliseconds the other tests use, the first of the three would no longer
+        // count as just read by the time the last one is in.
+        var justRead = TimeSpan.FromSeconds(1);
+        var amp = await Connected(Fast with { JustRead = justRead });
+        await Task.Delay(justRead + TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
         _sim.PressKnob(); // the amp's own button: the headphones are live now, and nobody was told
         _sim.TurnKnobTo(-52);
         Assert.Equal(Output.Speakers, amp.State.Output);
