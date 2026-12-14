@@ -52,6 +52,7 @@ public sealed class ElementDevice
     private ISerialLine? _line;
     private Task<ISerialLine>? _opening;
     private Task _closing = Task.CompletedTask; // the last close still under way
+    private bool _shut; // given back for good: nothing opens it again
     private Task _chain = Task.CompletedTask; // the end of the queue of commands
     private string _port = "auto";
     private int _queued, _sequence, _idleRound;
@@ -137,6 +138,7 @@ public sealed class ElementDevice
 
     private async Task<ISerialLine> Open()
     {
+        if (_shut) throw new DeviceException("The port has been given back for good.", Fault.Closed);
         await _closing; // opening while our own last handle is still being closed would say "busy"
         if (_line is { } stale)
         {
@@ -243,6 +245,16 @@ public sealed class ElementDevice
         var gone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         line.Closed += () => gone.TrySetResult();
         return Task.WhenAny(gone.Task, Task.Delay(_timings.DriverTimeout));
+    }
+
+    /// <summary>
+    /// Closes the port for good. A command that is still on its way from somewhere fails instead of
+    /// opening the port again, which at shutdown would leave it open with nobody to close it.
+    /// </summary>
+    public Task Shut()
+    {
+        _shut = true;
+        return Close();
     }
 
     public Task Close()

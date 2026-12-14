@@ -247,7 +247,10 @@ public sealed class ElementAmp : IAmp
         {
             _retryRound++;
             _refreshRound++;
-            await _device.Close();
+            // After whatever is in progress, not under it, so that a mode is not cut off between
+            // two of its commands. And for good: whatever is still on its way from the user
+            // interface would otherwise open the port again, with nobody left to close it.
+            await Exclusive(() => _device.Shut());
         });
         _loop.Dispose();
     }

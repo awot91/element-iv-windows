@@ -490,6 +490,31 @@ public sealed class ElementAmpTests : IAsyncDisposable
         Assert.Equal(Link.Connected, amp.State.Link); // letting go of the port is not losing the amp
     }
 
+    [Fact]
+    public async Task An_amp_that_is_shut_down_in_the_middle_of_something_gives_the_port_back_for_good()
+    {
+        for (var round = 0; round < 6; round++)
+        {
+            var amp = await Connected();
+            // A mode is several commands. The app is quit while they are going out, a little later each time.
+            var night = new Mode { Name = "Night", Input = round % 2 == 0 ? Input.Optical : Input.Usb, Output = Output.Headphones, VolumeDb = -60 - round, Loudness = Switch.On };
+            var pressing = amp.Run(night);
+            await Task.Delay(2 + 6 * round, TestContext.Current.CancellationToken);
+            var closing = amp.DisposeAsync();
+            // Something that was still on its way from the user interface arrives after that.
+            var late = new[] { amp.Refresh(), amp.Nudge(-1), amp.Select(Output.Speakers) };
+            await closing;
+            Assert.True(pressing.IsCompleted); // the mode was let finish, not cut off between two commands
+            Assert.Equal((Headphone, -60.0 - round), (_sim.Output, _sim.Volume[Headphone]));
+            Assert.False(_sim.IsOpen);
+            await Task.Delay(60, TestContext.Current.CancellationToken);
+            Assert.False(_sim.IsOpen); // and nothing has opened the port again behind it
+            Assert.Equal((Headphone, -60.0 - round), (_sim.Output, _sim.Volume[Headphone])); // nor done anything
+            Assert.DoesNotContain(late, task => task.IsFaulted); // what came too late fails quietly, like anything the amp cannot be reached for
+            _sim.Settings["General"]!["Output Mode"] = Rca; // for the next round
+        }
+    }
+
     // ---- The self-test
 
     [Fact]

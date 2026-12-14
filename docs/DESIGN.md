@@ -85,6 +85,14 @@ own synchronization context. Everything in the amp code continues on that thread
 and bytes from the port, timers and requests from the user interface are all handed to it. The
 user interface thread never waits for the port: it asks, and hears back through `Changed`.
 
+Shutting down takes its turn like everything else, and it is final. The port is closed after
+whatever is in progress, not under it, so a mode is not cut off between two of its commands. And
+it is closed for good (`ElementDevice.Shut`): a request that is still on its way from the user
+interface fails instead of opening the port again, which would leave it open with the loop gone
+and nobody to close it. In the app that would not show, because Windows closes the port when the
+app ends. It showed in a test that starts a second amp where the first had just been shut down,
+and only on a busy machine.
+
 ## What is known about the amp is a reading with an age
 
 The amp answers questions and never reports a change by itself, and it has a knob of its own. So
@@ -246,7 +254,7 @@ memory; that build has to be made on Windows.
   was the one control that did not work: a click on a profile closed the list first, which took
   the row out of the window in the middle of its own click, and nothing was picked
   (`Pickers.CloseAfterClick` is the repair).
-- The tests were checked by breaking the code on purpose, in 104 places so far, and confirming
+- The tests were checked by breaking the code on purpose, in 107 places so far, and confirming
   that each break makes a test fail.
 
 What these tests cannot see:
