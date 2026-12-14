@@ -186,6 +186,22 @@ public class PlacementTests
     }
 
     [Theory]
+    [InlineData(200, 600, 200)]    // it fits where it is: it stays
+    [InlineData(300, 800, 232)]    // its last rows would be under the taskbar: up by as much as that takes
+    [InlineData(300, 1100, 0)]     // taller than the screen: the top of it is what has to be in reach
+    [InlineData(-40, 600, -40)]    // pushed off the top by the user and still all there below: left alone
+    public void A_window_that_has_grown_is_moved_up_only_as_far_as_its_bottom_needs(int top, int height, int expected) =>
+        Assert.Equal(expected, Placement.HighEnough(top, height, new PixelRect(0, 0, 1920, 1032)));
+
+    [Theory]
+    [InlineData(1920, 1032, 1.0, 968)]     // a desktop monitor
+    [InlineData(1920, 1032, 1.5, 624)]     // the same number of pixels on a laptop at 150 %
+    [InlineData(1366, 728, 1.0, 664)]      // a small laptop
+    [InlineData(800, 300, 1.0, 320)]       // however small the screen, enough to scroll in
+    public void A_window_as_tall_as_what_is_in_it_stops_at_the_screen_less_its_title_bar(int width, int height, double scaling, double expected) =>
+        Assert.Equal(expected, Views.WindowGeometry.TallestOn(new PixelRect(0, 0, width, height), scaling));
+
+    [Theory]
     [InlineData(100, 100, Anchor.TopLeft)]
     [InlineData(1500, 100, Anchor.Right)]
     [InlineData(100, 900, Anchor.Bottom)]

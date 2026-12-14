@@ -59,6 +59,26 @@
     <Style Selector="TextBlock.hint.danger">
       <Setter Property="Foreground" Value="{StaticResource Danger}" />
     </Style>
+    <!-- Where something is typed: a mode's title. -->
+    <Style Selector="TextBox.field">
+      <Setter Property="Height" Value="36" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="{StaticResource Well}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Track}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Foreground" Value="{StaticResource Ink}" />
+      <Setter Property="CaretBrush" Value="{StaticResource Ink}" />
+      <Setter Property="SelectionBrush" Value="{StaticResource Track}" />
+      <Setter Property="SelectionForegroundBrush" Value="{StaticResource Ink}" />
+    </Style>
+    <Style Selector="TextBox.field:pointerover /template/ Border#border">
+      <Setter Property="BorderBrush" Value="{StaticResource InkDim}" />
+    </Style>
+    <Style Selector="TextBox.field:focus /template/ Border#border">
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+    </Style>
     <Style Selector="Border.badge">
       <Setter Property="Background" Value="{StaticResource AccentTint}" />
       <Setter Property="TextElement.Foreground" Value="{StaticResource Accent}" />

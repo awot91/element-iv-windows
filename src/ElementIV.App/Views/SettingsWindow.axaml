@@ -28,8 +28,38 @@
         </Grid>
       </Border>
     </DataTemplate>
+
+    <!-- One of the user's modes: what it looks like, what it sets, and the buttons to change it and to move it. -->
+    <DataTemplate x:Key="ModeLine" x:DataType="vm:ModeRow">
+      <Border Background="{StaticResource Well}" CornerRadius="8" Padding="12,10,10,10" Margin="0,0,0,6">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+          <Border Width="40" Height="40" CornerRadius="8" Background="{StaticResource Raised}" VerticalAlignment="Center">
+            <c:StrokeIcon Data="{Binding Icon}" Size="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasTitle}" />
+            <TextBlock Text="No title" FontSize="13" Foreground="{StaticResource InkDim}" IsVisible="{Binding !HasTitle}" />
+            <TextBlock Classes="small" Text="{Binding Summary}" TextWrapping="Wrap" />
+          </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <Button Theme="{StaticResource QuietButton}" Height="32" Padding="12,0" CornerRadius="6" Command="{Binding Edit}" Content="Edit"
+                    AutomationProperties.Name="{Binding EditName}" />
+            <Button Theme="{StaticResource IconButton}" Width="28" Height="32" Command="{Binding MoveUp}" IsEnabled="{Binding CanMoveUp}"
+                    AutomationProperties.Name="{Binding MoveUpName}">
+              <c:StrokeIcon Data="{StaticResource Icon.ChevronUp}" Size="16" />
+            </Button>
+            <Button Theme="{StaticResource IconButton}" Width="28" Height="32" Command="{Binding MoveDown}" IsEnabled="{Binding CanMoveDown}"
+                    AutomationProperties.Name="{Binding MoveDownName}">
+              <c:StrokeIcon Data="{StaticResource Icon.ChevronDown}" Size="16" />
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </DataTemplate>
   </Window.Resources>
 
+  <!-- With many modes the window would be taller than a small screen: then it scrolls. -->
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <StackPanel Margin="20" Spacing="16">
     <StackPanel Spacing="8">
       <StackPanel Orientation="Horizontal" Spacing="8">
@@ -47,6 +77,41 @@
       <ItemsControl ItemsSource="{Binding Speakers}" ItemTemplate="{StaticResource Limit}" />
     </StackPanel>
 
+    <StackPanel Spacing="8">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <c:StrokeIcon Data="{StaticResource Icon.Tiles}" Size="16" VerticalAlignment="Center" />
+        <TextBlock Text="Modes" FontSize="14" FontWeight="SemiBold" />
+      </StackPanel>
+
+      <Border Background="{StaticResource Well}" CornerRadius="8" Padding="14" IsVisible="{Binding HasNoModes}">
+        <StackPanel Spacing="12">
+          <StackPanel Spacing="3">
+            <TextBlock Text="No modes yet" FontSize="13" FontWeight="SemiBold" />
+            <TextBlock Classes="small" Text="A mode is one button that sets several things at once." TextWrapping="Wrap" />
+          </StackPanel>
+          <Button Theme="{StaticResource QuietButton}" Classes="accent" Height="36" Padding="10,0,14,0" HorizontalAlignment="Left"
+                  Command="{Binding AddMode}" AutomationProperties.Name="Add a mode">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <c:StrokeIcon Data="{StaticResource Icon.Plus}" Size="16" />
+              <TextBlock Text="Add a mode" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Border>
+
+      <StackPanel IsVisible="{Binding HasModes}">
+        <ItemsControl ItemsSource="{Binding Modes}" ItemTemplate="{StaticResource ModeLine}" />
+        <Button Theme="{StaticResource DashedButton}" HorizontalAlignment="Stretch" Command="{Binding AddMode}" IsVisible="{Binding CanAddAnother}"
+                AutomationProperties.Name="Add a mode">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <c:StrokeIcon Data="{StaticResource Icon.Plus}" Size="16" />
+            <TextBlock Text="Add a mode" FontWeight="SemiBold" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <TextBlock Classes="small" Text="{Binding FullText}" IsVisible="{Binding IsFull}" Margin="2,2,0,0" />
+      </StackPanel>
+    </StackPanel>
+
     <Border Background="{StaticResource Well}" CornerRadius="8" Padding="12,10" IsVisible="{Binding CanStartWithWindows}">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <StackPanel Spacing="2" VerticalAlignment="Center">
@@ -60,7 +125,7 @@
 
     <StackPanel Spacing="8" IsVisible="{Binding IsSimulated}">
       <TextBlock Text="Preview" FontSize="14" FontWeight="SemiBold" />
-      <TextBlock Classes="hint" Text="This build drives a simulated amp, not your Element IV. Pick what the simulated amp does, to see how the app shows it." />
+      <TextBlock Classes="hint" Text="The app was started on a simulated amp, not your Element IV. Pick what the simulated amp does, to see how the app shows it." />
       <Border Background="{StaticResource Well}" CornerRadius="8" Padding="4">
         <UniformGrid Columns="3" ColumnSpacing="4">
           <c:StateButton Theme="{StaticResource Segment}" Classes="plain" IsOn="{Binding IsConnected}" Command="{Binding PretendConnected}" Content="Connected" />
@@ -72,4 +137,5 @@
 
     <TextBlock Classes="small" Text="{Binding About}" />
   </StackPanel>
+  </ScrollViewer>
 </Window>

@@ -123,6 +123,18 @@ public class DemoAmpTests
     }
 
     [Fact]
+    public async Task A_read_says_how_the_amp_is_set_and_looks_again_for_one_that_is_out()
+    {
+        var (amp, seen, _) = await Connected();
+        await amp.Select(Output.Speakers);
+        Assert.Equal(Output.Speakers, (await amp.Read()).Output);
+        await amp.Pretend(Link.Busy);
+        seen.Clear();
+        Assert.Equal(Link.Busy, (await amp.Read()).Link);
+        Assert.Equal([Link.Connecting, Link.Busy], seen.Select(s => s.Link)); // it looked, as "Look again" does
+    }
+
+    [Fact]
     public async Task Mute_keeps_the_level_and_belongs_to_the_output()
     {
         var (amp, _, _) = await Connected();

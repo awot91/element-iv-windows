@@ -33,7 +33,7 @@ public sealed class AmpViewModel : Observable
         _amp = amp;
         _simulated = simulated;
         _state = amp.State;
-        Modes = new ObservableCollection<ModeItem>(modes.Select(mode => new ModeItem(mode, new Command(() => Fire(_amp.Run(mode))))));
+        SetModes([.. modes]);
         amp.Changed += state => OnUi(() => Apply(state));
         amp.Noticed += notice => OnUi(() => Show(notice));
         _noticeTimer.Tick += (_, _) => Notice = null;
@@ -61,7 +61,34 @@ public sealed class AmpViewModel : Observable
 
     public ObservableCollection<ProfileItem> Profiles { get; } = [];
 
-    public ObservableCollection<ModeItem> Modes { get; }
+    /// <summary>The user's own modes, in their order. There are none until one is added.</summary>
+    public ObservableCollection<ModeItem> Modes { get; } = [];
+
+    /// <summary>A mode was added, changed, moved or removed.</summary>
+    public event Action? ModesChanged;
+
+    /// <summary>A mode's own menu asked for it to be changed or removed; the number is its place in the row.</summary>
+    public event Action<int>? EditModeRequested;
+
+    public event Action<int>? RemoveModeRequested;
+
+    public void SetModes(IReadOnlyList<Mode> modes)
+    {
+        Modes.Clear();
+        for (var i = 0; i < modes.Count; i++)
+        {
+            var (mode, place) = (modes[i], i);
+            Modes.Add(new ModeItem(mode, ModeText.Label(mode, place),
+                run: new Command(() => Fire(_amp.Run(mode))),
+                edit: new Command(() => EditModeRequested?.Invoke(place)),
+                remove: new Command(() => RemoveModeRequested?.Invoke(place)))
+            {
+                IsActive = mode.Matches(_state),
+            });
+        }
+        Raise(nameof(HasModes));
+        ModesChanged?.Invoke();
+    }
 
     public ICommand VolumeUp { get; }
     public ICommand VolumeDown { get; }
@@ -129,8 +156,12 @@ public sealed class AmpViewModel : Observable
             if (_amp.Limits == value) return;
             _amp.Limits = value;
             RaiseAll();
+            LimitsChanged?.Invoke();
         }
     }
+
+    /// <summary>For whoever shows something that a ceiling cuts off, without it being about the amp's state.</summary>
+    public event Action? LimitsChanged;
 
     /// <summary>"−32.0"; the unit stands next to it.</summary>
     public string Level => Volume.Format(_state.VolumeDb);
@@ -235,6 +266,12 @@ public sealed class AmpViewModel : Observable
     /// </summary>
     public void Attend() => Fire(_amp.Refresh());
 
+    /// <summary>
+    /// How the amp is set, asked for now where what is known is no longer fresh. For what is about
+    /// to be written down: the amp does not say when its own knob or button was used.
+    /// </summary>
+    public Task<AmpState> ReadNow() => _amp.Read();
+
     /// <summary>A click of − or +.</summary>
     public void Turn(double notches)
     {
@@ -317,20 +354,27 @@ public sealed class ProfileItem(EqProfile profile, ICommand select) : Observable
     }
 }
 
-public sealed class ModeItem(Mode mode, ICommand run) : Observable
+public sealed class ModeItem(Mode mode, string label, ICommand run, ICommand edit, ICommand remove) : Observable
 {
     private bool _isActive;
 
     public Mode Mode => mode;
 
-    public string Name => mode.Name;
+    public string Name => mode.Name.Trim();
+
+    /// <summary>A mode without a title shows its symbol alone, and larger.</summary>
+    public bool HasTitle => ModeText.HasTitle(mode);
+
+    /// <summary>What it goes by where its symbol cannot be shown.</summary>
+    public string Label => label;
 
     public ICommand Run => run;
 
-    /// <summary>The key of the icon in the app's resources.</summary>
-    public string IconKey => "Icon." + mode.Symbol;
+    public ICommand Edit => edit;
 
-    public Geometry? Icon => Avalonia.Application.Current is { } app && app.TryGetResource(IconKey, null, out var found) ? found as Geometry : null;
+    public ICommand Remove => remove;
+
+    public Geometry? Icon => ModeText.Icon(mode.Symbol);
 
     public bool IsActive
     {

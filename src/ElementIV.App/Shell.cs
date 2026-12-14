@@ -13,6 +13,9 @@ namespace ElementIV.App;
 /// </summary>
 public sealed class Shell
 {
+    /// <summary>Two rows of the panel. More would be a list to read, and a mode is for not having to.</summary>
+    public const int MaxModes = 10;
+
     private static readonly TimeSpan SaveAfter = TimeSpan.FromMilliseconds(600);
 
     private readonly IAmp _amp;
@@ -32,6 +35,8 @@ public sealed class Shell
         View.SettingsRequested += OpenSettings;
         View.WidgetClosed += OnWidgetClosed;
         Amp.Noticed += OnNoticed;
+        Amp.EditModeRequested += place => EditMode(place);
+        Amp.RemoveModeRequested += RemoveMode;
         _saveTimer.Tick += (_, _) => Save();
     }
 
@@ -47,6 +52,8 @@ public sealed class Shell
     public NoteWindow? Note { get; private set; }
 
     public SettingsWindow? Settings { get; private set; }
+
+    public ModeEditorWindow? ModeEditor { get; private set; }
 
     public bool CanStartWithWindows => _startup.IsSupported;
 
@@ -81,6 +88,76 @@ public sealed class Shell
         _store.Update(settings => settings with { Limits = limits });
     }
 
+    // ---- The user's modes. The settings file has them; the views and the tray menu follow.
+
+    public IReadOnlyList<Mode> Modes => _store.Current.Modes;
+
+    public bool CanAddMode => Modes.Count < MaxModes;
+
+    public event Action? ModesChanged;
+
+    /// <summary>Opens the editor on the mode at a place in the row, or on a new one.</summary>
+    public void EditMode(int? place = null)
+    {
+        if (_hasQuit) return;
+        if (place is { } at ? at < 0 || at >= Modes.Count : !CanAddMode) return;
+        View.IsPanelOpen = false;
+        ModeEditor?.Close(); // one mode at a time
+        var editor = new ModeEditorViewModel(this, place is { } index ? Modes[index] : null);
+        var window = new ModeEditorWindow { DataContext = editor };
+        editor.Done += window.Close;
+        window.Closed += (_, _) =>
+        {
+            editor.Dispose();
+            if (ModeEditor == window) ModeEditor = null;
+        };
+        ModeEditor = window;
+        window.Show();
+        window.Activate();
+        Amp.Attend(); // the editor offers what the amp has: its profiles, its level, how it is set
+    }
+
+    /// <summary>
+    /// Puts a mode in the place of the one it was made from, or at the end if it is new. The one it
+    /// was made from is found again by what it is, because the row may have changed in the meantime.
+    /// </summary>
+    public void SaveMode(Mode? was, Mode mode)
+    {
+        var modes = Modes.ToList();
+        var at = was is null ? -1 : modes.FindIndex(other => ReferenceEquals(other, was));
+        if (at >= 0) modes[at] = mode;
+        else if (modes.Count < MaxModes) modes.Add(mode);
+        else return;
+        SetModes(modes);
+    }
+
+    public void RemoveMode(Mode mode) => RemoveMode(Modes.ToList().FindIndex(other => ReferenceEquals(other, mode)));
+
+    public void RemoveMode(int place)
+    {
+        if (place < 0 || place >= Modes.Count) return;
+        var modes = Modes.ToList();
+        modes.RemoveAt(place);
+        SetModes(modes);
+    }
+
+    /// <summary>Moves a mode one place towards the start of the row (−1) or its end (+1).</summary>
+    public void MoveMode(int place, int by)
+    {
+        var to = place + by;
+        if (place < 0 || place >= Modes.Count || to < 0 || to >= Modes.Count) return;
+        var modes = Modes.ToList();
+        (modes[place], modes[to]) = (modes[to], modes[place]);
+        SetModes(modes);
+    }
+
+    private void SetModes(IReadOnlyList<Mode> modes)
+    {
+        _store.Update(settings => settings with { Modes = modes });
+        Amp.SetModes(modes);
+        ModesChanged?.Invoke();
+    }
+
     /// <summary>Remembers how things stand and closes every window. Asked for twice, it is done once.</summary>
     public void Quit()
     {
@@ -88,6 +165,7 @@ public sealed class Shell
         _hasQuit = true;
         Save();
         Note?.Close();
+        ModeEditor?.Close();
         Settings?.Close();
         Panel?.Quit();
         Widget?.Quit();
@@ -172,8 +250,13 @@ public sealed class Shell
         View.IsPanelOpen = false;
         if (Settings is null)
         {
-            Settings = new SettingsWindow { DataContext = new SettingsViewModel(this, _amp as DemoAmp) };
-            Settings.Closed += (_, _) => Settings = null;
+            var settings = new SettingsViewModel(this, _amp as DemoAmp);
+            Settings = new SettingsWindow { DataContext = settings };
+            Settings.Closed += (_, _) =>
+            {
+                settings.Dispose();
+                Settings = null;
+            };
         }
         Settings.Show();
         Settings.Activate();

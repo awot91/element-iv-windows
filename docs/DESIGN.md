@@ -129,6 +129,46 @@ and checks that the neighbours are untouched, and it moves the output offset all
 back with Audition, which is half a second of silence. What it finds is kept in the settings file.
 The output switch is not tried: switching outputs blind could put sound on headphones at full level.
 
+## Modes are the user's own
+
+The app comes without modes. One is made in the editor, a window of its own, and from then on it
+is shown in the panel, the widget, the tray menu and the list in Settings.
+
+- **One place keeps them.** The settings file has the modes. `Shell.SetModes` writes it and then
+  hands the list to the amp's view model, which both views and the tray menu follow. Nobody else
+  keeps a list, so there is nothing to get out of step.
+- **The editor works on a copy.** `ModeEditorViewModel` holds what is being picked and touches
+  nothing until Save. It never writes to the amp: making a mode must not change what is playing.
+- **"Leave" comes first.** Everything a mode can set starts on "Leave", so a mode changes only
+  what was picked for it. `Mode` already had that shape (values that may be missing, and
+  `Switch.Leave`); the editor makes it visible. A mode that sets nothing cannot be saved.
+- **Two things come from the amp.** The EQ profiles to pick from are the amp's own, and it keeps
+  them for each output, so the list follows the output the mode ends on. And "Use what the amp is
+  set to" asks the amp first, because the app does not watch the amp and its own knob may have
+  been used since. `IAmp.Refresh` would not do for that: it starts a reading and returns, which
+  is right for a view that redraws when the reading arrives. `IAmp.Read` waits for the reading
+  and hands back the state, and it does not throw: an amp that cannot be reached shows in the
+  state, and nothing is taken over from it.
+- **The level is left out of that.** How loud it happens to be right now is rarely part of what
+  a mode is for, and a level in a mode is the one setting that can startle. It is set on purpose,
+  with its own button, starting from where the amp is.
+- **A level in a mode** stops at the ceiling of the output it is for, in the editor and again
+  when the mode is used. In the editor one function says what is allowed (`Allowed`), and what
+  is shown and saved is the level that was set, as far as it is allowed right now. So the rule
+  holds whichever of the three moves: the level, the mode's output, or the ceiling in Settings
+  while the editor is open. What was set is kept: a level cut off by the headphones' ceiling is
+  back when the mode is switched to the speakers again.
+- **A changed mode goes back by what it is, not by where it was.** The row can change while the
+  editor is open, so the mode it was opened on is found again by identity. If it has been removed
+  in the meantime, saving adds it at the end.
+- **One editor.** Opening another mode replaces the editor that is open; what was picked there
+  and not saved is dropped, as with Cancel.
+- **Words in one place.** `ModeText` has what a mode goes by without a title (its symbol), the
+  short line of the list and the sentence in the editor.
+
+There can be ten modes: two rows of the panel. More would be a list to read, and a mode is for
+not having to.
+
 ## Windows that are placed by hand
 
 The panel and the widget have no title bar and are see-through around their rounded corners, so
@@ -144,6 +184,15 @@ the app places them itself, in screen pixels (`Placement`, plain arithmetic with
 - The widget's view is never stretched to its window; the window fits the view. A new window is
   made at a size of the system's choosing and reaches the size of its content in steps, and a
   view that stretched would report each step as a change of size.
+
+Settings and the mode editor are ordinary windows with a title bar, as tall as what is in them.
+Modes make Settings taller, and on a laptop that is soon more than the screen has:
+
+- Neither is ever taller than the screen it is on (`WindowGeometry.KeepOnScreen`); what does
+  not fit is scrolled to. In the editor only the rows scroll. Delete, Cancel and Save are docked
+  under them, because a window whose Save is out of sight looks like one that cannot be saved.
+- A window grows downwards. One that grows past the bottom of the screen is moved up by as much
+  as that takes (`StayOnScreen`), and not sideways: where the user put it is otherwise theirs.
 
 ## The settings file has its own types
 
@@ -187,7 +236,12 @@ memory; that build has to be made on Windows.
   platform). Windows open, are laid out, clicked, scrolled and drawn; nothing is shown. Every view
   is drawn in every state, so a view that names a missing resource fails a test. `RealAmpTests`
   runs the whole app, with the real amp code, against the simulated amp.
-- The tests were checked by breaking the code on purpose, in 39 places so far, and confirming
+- A control is tested by a click where it is drawn, not by calling what is behind it. The list of
+  EQ profiles in the widget was the one control whose test called the command instead, and it
+  was the one control that did not work: a click on a profile closed the list first, which took
+  the row out of the window in the middle of its own click, and nothing was picked
+  (`Pickers.CloseAfterClick` is the repair).
+- The tests were checked by breaking the code on purpose, in 98 places so far, and confirming
   that each break makes a test fail.
 
 What these tests cannot see:

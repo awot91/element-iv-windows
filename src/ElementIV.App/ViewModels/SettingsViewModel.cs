@@ -1,9 +1,11 @@
+using System.Collections.ObjectModel;
 using System.Windows.Input;
+using Avalonia.Media;
 
 namespace ElementIV.App.ViewModels;
 
-/// <summary>The settings window: the limits that keep ears and speakers safe, and how the app starts.</summary>
-public sealed class SettingsViewModel : Observable
+/// <summary>The settings window: the limits that keep ears and speakers safe, the user's modes, and how the app starts.</summary>
+public sealed class SettingsViewModel : Observable, IDisposable
 {
     private readonly AmpViewModel _amp;
     private readonly Shell _shell;
@@ -32,8 +34,33 @@ public sealed class SettingsViewModel : Observable
         PretendConnected = new Command(() => _ = _demo?.Pretend(Link.Connected));
         PretendNotFound = new Command(() => _ = _demo?.Pretend(Link.NotFound));
         PretendBusy = new Command(() => _ = _demo?.Pretend(Link.Busy));
-        _amp.StateChanged += () => { Raise(nameof(IsConnected)); Raise(nameof(IsNotFound)); Raise(nameof(IsBusy)); };
-        _shell.StartupChanged += () => { Raise(nameof(StartsWithWindows)); Raise(nameof(StartupCaption)); };
+        AddMode = new Command(() => _shell.EditMode());
+        _amp.StateChanged += OnAmpChanged;
+        _shell.StartupChanged += OnStartupChanged;
+        _shell.ModesChanged += ListModes;
+        ListModes();
+    }
+
+    /// <summary>The window has closed: nothing of the app holds on to this any more.</summary>
+    public void Dispose()
+    {
+        _amp.StateChanged -= OnAmpChanged;
+        _shell.StartupChanged -= OnStartupChanged;
+        _shell.ModesChanged -= ListModes;
+    }
+
+    private void OnAmpChanged()
+    {
+        Raise(nameof(IsConnected));
+        Raise(nameof(IsNotFound));
+        Raise(nameof(IsBusy));
+        foreach (var row in Modes) row.Describe(_amp.State.Profiles); // a profile's name may only now be known
+    }
+
+    private void OnStartupChanged()
+    {
+        Raise(nameof(StartsWithWindows));
+        Raise(nameof(StartupCaption));
     }
 
     public IReadOnlyList<LimitRow> Headphones { get; }
@@ -44,6 +71,35 @@ public sealed class SettingsViewModel : Observable
     {
         get => _amp.Limits;
         set => _shell.SetLimits(value);
+    }
+
+    // ---- the user's modes
+
+    /// <summary>One line for each mode, in the order of the Modes row.</summary>
+    public ObservableCollection<ModeRow> Modes { get; } = [];
+
+    public bool HasModes => Modes.Count > 0;
+
+    public bool HasNoModes => Modes.Count == 0;
+
+    /// <summary>The button under the list. With no modes yet, the one in the empty box is all there is.</summary>
+    public bool CanAddAnother => HasModes && _shell.CanAddMode;
+
+    public bool IsFull => !_shell.CanAddMode;
+
+    public string FullText => $"{Shell.MaxModes} modes is the most.";
+
+    public ICommand AddMode { get; }
+
+    private void ListModes()
+    {
+        var modes = _shell.Modes;
+        Modes.Clear();
+        for (var place = 0; place < modes.Count; place++) Modes.Add(new ModeRow(_shell, modes[place], place, modes.Count, _amp.State.Profiles));
+        Raise(nameof(HasModes));
+        Raise(nameof(HasNoModes));
+        Raise(nameof(CanAddAnother));
+        Raise(nameof(IsFull));
     }
 
     public bool CanStartWithWindows => _shell.CanStartWithWindows;
@@ -68,6 +124,59 @@ public sealed class SettingsViewModel : Observable
     public ICommand PretendBusy { get; }
 
     public string About => $"Element IV {typeof(SettingsViewModel).Assembly.GetName().Version?.ToString(3)}";
+}
+
+/// <summary>One of the user's modes in the list: what it looks like, what it sets, and the buttons to change it and to move it.</summary>
+public sealed class ModeRow : Observable
+{
+    private string _summary = "";
+
+    public ModeRow(Shell shell, Mode mode, int place, int count, IReadOnlyList<EqProfile> profiles)
+    {
+        Mode = mode;
+        Label = ModeText.Label(mode, place);
+        (CanMoveUp, CanMoveDown) = (place > 0, place < count - 1);
+        Edit = new Command(() => shell.EditMode(place));
+        MoveUp = new Command(() => shell.MoveMode(place, -1));
+        MoveDown = new Command(() => shell.MoveMode(place, +1));
+        Describe(profiles);
+    }
+
+    public Mode Mode { get; }
+
+    public Geometry? Icon => ModeText.Icon(Mode.Symbol);
+
+    public bool HasTitle => ModeText.HasTitle(Mode);
+
+    public string Title => HasTitle ? Mode.Name.Trim() : "No title";
+
+    /// <summary>What it goes by for a screen reader, with or without a title.</summary>
+    public string Label { get; }
+
+    public string EditName => $"Edit {Label}";
+
+    public string MoveUpName => $"Move {Label} up";
+
+    public string MoveDownName => $"Move {Label} down";
+
+    /// <summary>"Optical · Speakers".</summary>
+    public string Summary
+    {
+        get => _summary;
+        private set => Set(ref _summary, value);
+    }
+
+    public bool CanMoveUp { get; }
+
+    public bool CanMoveDown { get; }
+
+    public ICommand Edit { get; }
+
+    public ICommand MoveUp { get; }
+
+    public ICommand MoveDown { get; }
+
+    public void Describe(IReadOnlyList<EqProfile> profiles) => Summary = ModeText.Short(Mode, profiles);
 }
 
 /// <summary>One limit with a − and a + beside it.</summary>

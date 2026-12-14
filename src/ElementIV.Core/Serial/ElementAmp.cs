@@ -117,6 +117,13 @@ public sealed class ElementAmp : IAmp
         else RefreshSoon(_timings.Fresh);
     });
 
+    public Task<AmpState> Read() => _loop.Run(async () =>
+    {
+        // Whoever waits for this gets the state whatever happens: it says when the amp is away.
+        await Unattended("reading the amp", () => _error is not null ? Retry() : RefreshNow(_timings.JustRead));
+        return State;
+    });
+
     public Task Nudge(double deltaDb) => _loop.Run(() =>
     {
         if (_error is not null || !double.IsFinite(deltaDb) || deltaDb == 0) return Task.CompletedTask; // turns are not saved up for an amp that is away

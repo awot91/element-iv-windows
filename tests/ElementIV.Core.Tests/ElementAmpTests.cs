@@ -548,6 +548,29 @@ public sealed class ElementAmpTests : IAsyncDisposable
         Assert.Equal("Update", _sim.Log.Last(entry => entry.Action is "Update" or "Audition" && Written(entry, "DSP", Rca, "Output Offset", "Offset") is not null).Action);
     }
 
+    [Fact]
+    public async Task A_read_waits_for_the_amp_and_tells_what_was_changed_on_the_amp_itself()
+    {
+        var amp = await Connected();
+        await Pause();
+        _sim.PressKnob(); // the amp's own button: the headphones are live now, and nobody was told
+        _sim.TurnKnobTo(-52);
+        Assert.Equal(Output.Speakers, amp.State.Output);
+        var read = await amp.Read();
+        Assert.Equal((Output.Headphones, -52d), (read.Output, read.VolumeDb));
+        Assert.Equal(read, amp.State);
+
+        // Asked again at once, what was just read is not asked for a second time.
+        var asked = _sim.Since(0).Count;
+        await amp.Read();
+        Assert.Equal(asked, _sim.Since(0).Count);
+
+        // An amp that is away is looked for, and the state says how that went.
+        _sim.Unplug();
+        await Pause();
+        Assert.NotEqual(Link.Connected, (await amp.Read()).Link);
+    }
+
     // ---- What nobody foresaw
 
     private sealed class MemoryThatCannotBeWritten : IAmpMemory
@@ -555,6 +578,46 @@ public sealed class ElementAmpTests : IAsyncDisposable
         public AmpMemory Load() => new();
 
         public void Save(AmpMemory memory) => throw new InvalidOperationException("the settings cannot be written just now");
+    }
+
+    /// <summary>The simulated amp, behind a list of ports that can fail in a way nobody planned for.</summary>
+    private sealed class DriverWhoseListFails(ISerialDriver inner) : ISerialDriver
+    {
+        public bool Fails { get; set; }
+
+        public IReadOnlyList<PortInfo> List() => Fails ? throw new InvalidOperationException("the list of ports cannot be had just now") : inner.List();
+
+        public Task<ISerialLine> Open(string path, int baudRate) => inner.Open(path, baudRate);
+    }
+
+    [Fact]
+    public async Task A_read_that_goes_wrong_unforeseen_still_answers_whoever_waits_and_is_told()
+    {
+        var driver = new DriverWhoseListFails(_sim);
+        var amp = new ElementAmp(driver, _memory, Fast with { Device = Fast.Device with { IdleClose = TimeSpan.FromMilliseconds(60) } }, line => { lock (_log) _log.Add(line); });
+        amp.Noticed += notice => { lock (_told) _told.Add(notice); };
+        _amps.Add(amp);
+        amp.Start();
+        await Until(() => amp.State is { Link: Link.Connected, VolumeDb: not null, Profiles.Count: > 0 });
+        await Until(() => !_sim.IsOpen); // the port has been given back, so a read has to find it again
+        await Pause();
+
+        driver.Fails = true;
+        var read = await amp.Read(); // no exception for whoever asked
+        Assert.Equal(amp.State, read);
+        lock (_told)
+        {
+            var notice = Assert.Single(_told);
+            Assert.True(notice.IsFailure);
+            Assert.Contains("the list of ports cannot be had just now", notice.Text);
+        }
+        lock (_log) Assert.Contains(_log, line => line.StartsWith("reading the amp") && line.Contains("InvalidOperationException") && line.Contains("   at "));
+
+        // And the next read is a read like any other.
+        driver.Fails = false;
+        _sim.PressKnob();
+        await Pause();
+        Assert.Equal(Output.Headphones, (await amp.Read()).Output);
     }
 
     [Fact]

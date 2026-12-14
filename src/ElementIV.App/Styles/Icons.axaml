@@ -24,6 +24,7 @@
   <StreamGeometry x:Key="Icon.Movies">M5,5 h14 a2,2 0 0 1 2,2 v10 a2,2 0 0 1 -2,2 h-14 a2,2 0 0 1 -2,-2 v-10 a2,2 0 0 1 2,-2 z M10 9.5v5l4.5-2.5z</StreamGeometry>
   <StreamGeometry x:Key="Icon.Night">M20 14.5A8 8 0 0 1 9.5 4a7 7 0 1 0 10.5 10.5z</StreamGeometry>
   <StreamGeometry x:Key="Icon.Tiles">M5.5,4 h4 a1.5,1.5 0 0 1 1.5,1.5 v4 a1.5,1.5 0 0 1 -1.5,1.5 h-4 a1.5,1.5 0 0 1 -1.5,-1.5 v-4 a1.5,1.5 0 0 1 1.5,-1.5 z M14.5,4 h4 a1.5,1.5 0 0 1 1.5,1.5 v4 a1.5,1.5 0 0 1 -1.5,1.5 h-4 a1.5,1.5 0 0 1 -1.5,-1.5 v-4 a1.5,1.5 0 0 1 1.5,-1.5 z M5.5,13 h4 a1.5,1.5 0 0 1 1.5,1.5 v4 a1.5,1.5 0 0 1 -1.5,1.5 h-4 a1.5,1.5 0 0 1 -1.5,-1.5 v-4 a1.5,1.5 0 0 1 1.5,-1.5 z M14.5,13 h4 a1.5,1.5 0 0 1 1.5,1.5 v4 a1.5,1.5 0 0 1 -1.5,1.5 h-4 a1.5,1.5 0 0 1 -1.5,-1.5 v-4 a1.5,1.5 0 0 1 1.5,-1.5 z</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Take">M12 4v10 M8 10l4 4 4-4 M5 19h14</StreamGeometry>
   <StreamGeometry x:Key="Icon.Refresh">M20 11a8 8 0 1 0-2.3 5.7 M20 5v6h-6</StreamGeometry>
   <StreamGeometry x:Key="Icon.Info">M3,12 a9,9 0 1 0 18,0 a9,9 0 1 0 -18,0 M12 11v5.5 M12 7.6v0.1</StreamGeometry>
   <StreamGeometry x:Key="Icon.Warning">M12 4l9 16H3z M12 10v4.5 M12 17.2v0.1</StreamGeometry>

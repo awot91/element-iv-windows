@@ -38,6 +38,23 @@ firmware takes settings. That takes about two seconds and includes half a second
 `ElementIV.exe --simulate` runs the app on an amp that exists only in memory, for trying it
 without one.
 
+## Modes
+
+A mode is one button that sets several things at once: any of output, input, EQ profile, volume,
+loudness, crossfeed and the LED. The app comes without modes. They are your own, and until you
+have one the views and the tray menu have no place for them.
+
+- **Adding one.** Settings (the sliders icon) has a Modes section. Pick a symbol, give the mode a
+  title if you like, and choose what it sets. Everything starts on "Leave", so a mode changes only
+  what you pick. "Use what the amp is set to" asks the amp how it is set right now and fills that
+  in; the volume is left out.
+- **Changing or removing one.** From its line in Settings, or with a right-click on it in the
+  panel or the widget.
+- **The order** of the row is set with the arrows in Settings. There can be ten modes.
+
+A mode is lit while the amp is set the way the mode sets it. The volume does not count for that:
+it stays lit while you turn it up or down. A mode without a title shows its symbol alone.
+
 ## What keeps ears and speakers safe
 
 - **A ceiling** per output (0 dB unless you change it). No control of the app goes above it.
@@ -47,6 +64,9 @@ without one.
   stops when you let go. The wheel and the + button never run more than 6 dB ahead of what you
   hear, however fast they are turned.
 - **Mute keeps the level**, and unmuting brings it back.
+- **Modes keep to the same rules.** A level in a mode stops at the ceiling of its output, in the
+  editor and again when the mode is used, and a mode that switches to headphones turns them down
+  first. Making or changing a mode changes nothing on the amp; using one does.
 
 ## Build, test, run
 
@@ -67,11 +87,9 @@ looked at without starting the app.
 ## Settings
 
 `%LocalAppData%\ElementIV\settings.json` holds the limits, the modes, where the widget was left
-and what the app has to remember about the amp. The limits are set in the app (the sliders icon).
-
-The app comes without modes: a mode is something you set up for yourself, and until there is one
-the views and the tray menu have no place for them. There is no editor for modes in the app yet,
-so for now they are added in the file:
+and what the app has to remember about the amp. The limits and the modes are set in the app (the
+sliders icon). The file can be changed by hand too, while the app is not running. This is what
+modes look like in it:
 
 ```json
 "modes": [

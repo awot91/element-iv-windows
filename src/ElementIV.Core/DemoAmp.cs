@@ -197,6 +197,12 @@ public sealed class DemoAmp : IAmp
 
     public Task Refresh() => _link == Link.Connected ? Do(Pause) : LookAgain();
 
+    public async Task<AmpState> Read()
+    {
+        await Refresh();
+        return State;
+    }
+
     /// <summary>What "Look again" does while the amp is out of reach: it looks, and finds what there is.</summary>
     private async Task LookAgain()
     {

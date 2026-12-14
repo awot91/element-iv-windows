@@ -52,4 +52,11 @@ public interface IAmp : IAsyncDisposable
 
     /// <summary>Reads everything again: the amp does not report what is changed on its own knob.</summary>
     Task Refresh();
+
+    /// <summary>
+    /// Reads again what is no longer fresh, waits for it and says how the amp is set. For what is
+    /// about to be written down, as a mode is from the way the amp is set. It does not throw: an
+    /// amp that cannot be reached shows in the state.
+    /// </summary>
+    Task<AmpState> Read();
 }

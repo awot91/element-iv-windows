@@ -5,6 +5,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using ElementIV.App.Controls;
+using ElementIV.App.ViewModels;
 using ElementIV.Serial;
 using ElementIV.Tests.Sim;
 using Xunit;
@@ -135,6 +136,53 @@ public class RealAmpTests
         panel.Click(panel.Called("Unmute"));
         await Until(() => !rig.Sim.Muted(Rca) && !rig.Shell.Amp.IsMuted);
         Assert.Equal(-3, rig.Sim.Offset(Rca));
+    }
+
+    [AvaloniaFact]
+    public async Task A_mode_made_in_the_editor_sets_the_amp_and_lights_up()
+    {
+        await using var rig = new RealRig(new Settings { Limits = new Limits { HeadphonesCeilingDb = -30 } });
+        await rig.Connect();
+        // The editor offers what the amp has, so opening it asks the amp. Its knob was turned since the app last looked.
+        await Pause();
+        rig.Sim.TurnKnobTo(-47);
+        rig.Shell.EditMode();
+        await Until(() => rig.Shell.Amp.Level == Volume.Format(-47));
+        var window = rig.Shell.ModeEditor!;
+        var editor = Assert.IsType<ModeEditorViewModel>(window.DataContext);
+
+        // The amp's own button is pressed and nobody is told: the headphones are live now. Taking over
+        // how the amp is set asks the amp first.
+        await Pause();
+        rig.Sim.PressKnob();
+        editor.UseAmp.Execute(null);
+        await Until(() => editor.Mode.Output == Output.Headphones);
+        Assert.Equal((Input.Usb, "DCA E3 Harman"), (editor.Mode.Input, editor.ProfileCaption));
+        rig.Sim.PressKnob(); // and back to the speakers, on USB, with their room profile
+        await Pause();
+        editor.UseAmp.Execute(null);
+        await Until(() => editor.Mode.Output == Output.Speakers);
+        Assert.Equal((Input.Usb, "MR5 room"), (editor.Mode.Input, editor.ProfileCaption));
+        window.Click(window.Called("Output: Headphones"));
+        Assert.Null(editor.Mode.ProfileId); // the room profile is the speakers' own
+        Assert.Equal(["DCA E3 Harman", "Aune AR9000"], editor.Profiles.Select(choice => choice.Caption));
+        editor.Profiles[1].Pick.Execute(null);
+        window.Click(window.Called("Input: Optical"));
+        window.Click(window.Called("Volume: set a level"));
+        Assert.Equal(-40, editor.Mode.VolumeDb); // where the headphones are
+        for (var i = 0; i < 30; i++) editor.VolumeUp.Execute(null);
+        Assert.Equal(-30, editor.Mode.VolumeDb); // their ceiling
+        editor.Title = "Late";
+        window.Click(window.Called("Save"));
+
+        var late = rig.Shell.Amp.Modes[^1];
+        Assert.Equal(("Late", false), (late.Label, late.IsActive));
+        late.Run.Execute(null);
+        await Until(() => late.IsActive);
+        Assert.Equal((Headphone, "SPDIF", -30d), (Tree.Text(rig.Sim.Settings, Tree.OutputMode), Tree.Text(rig.Sim.Settings, Tree.InputMode), rig.Sim.Volume[Headphone]));
+        Assert.Equal("Aune AR9000", rig.Sim.Profiles.Single(profile => profile is { Type: Headphone, Active: true }).Name);
+        Assert.Equal("−30.0", rig.Shell.Amp.Level);
+        Assert.Contains("\"name\": \"Late\"", File.ReadAllText(rig.Store.FilePath));
     }
 
     [AvaloniaFact]

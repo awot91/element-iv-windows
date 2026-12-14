@@ -1,0 +1,156 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:ElementIV.App.Controls"
+        xmlns:vm="using:ElementIV.App.ViewModels"
+        x:Class="ElementIV.App.Views.ModeEditorWindow"
+        x:DataType="vm:ModeEditorViewModel"
+        Title="{Binding Heading}" Icon="/Assets/app.ico"
+        Width="420" SizeToContent="Height" CanResize="False" Background="{StaticResource Card}" WindowStartupLocation="CenterScreen">
+  <Window.Resources>
+    <!-- One thing a mode can set, and the choices for it. The first is "Leave", which is drawn as not chosen for. -->
+    <DataTemplate x:Key="ChoiceLine" x:DataType="vm:ChoiceRow">
+      <Grid ColumnDefinitions="72,*" ColumnSpacing="10" Margin="0,0,0,8">
+        <TextBlock Classes="label" Text="{Binding Label}" />
+        <Border Grid.Column="1" Background="{StaticResource Well}" CornerRadius="8" Padding="3">
+          <ItemsControl ItemsSource="{Binding Choices}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Rows="1" ColumnSpacing="3" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:Choice">
+                <c:StateButton Theme="{StaticResource Segment}" Height="30" FontSize="12" Classes.plain="{Binding IsLeave}" IsOn="{Binding IsOn}"
+                               Command="{Binding Pick}" Content="{Binding Caption}" AutomationProperties.Name="{Binding Name}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+      </Grid>
+    </DataTemplate>
+  </Window.Resources>
+
+  <!-- On a screen too short for all of it the rows scroll; Delete, Cancel and Save stay in reach below them. -->
+  <DockPanel>
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" Margin="20,14,20,20">
+      <Button Theme="{StaticResource QuietButton}" Classes="danger" Height="36" Padding="14,0" Command="{Binding Delete}" Content="Delete"
+              IsVisible="{Binding IsExisting}" AutomationProperties.Name="Delete" />
+      <!-- Esc is Cancel, Enter is Save. -->
+      <Button Grid.Column="2" Theme="{StaticResource QuietButton}" Height="36" Padding="14,0" Command="{Binding Cancel}" Content="Cancel"
+              IsCancel="True" AutomationProperties.Name="Cancel" />
+      <Button Grid.Column="3" Theme="{StaticResource QuietButton}" Classes="accent" Height="36" Padding="18,0" Command="{Binding Save}"
+              IsEnabled="{Binding CanSave}" IsDefault="True" AutomationProperties.Name="Save">
+        <TextBlock Text="Save" FontWeight="SemiBold" />
+      </Button>
+    </Grid>
+    <ScrollViewer Name="Rows" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="20,20,20,0" Spacing="14">
+
+      <StackPanel Spacing="6">
+        <TextBlock Classes="small" Text="Symbol" />
+        <ItemsControl ItemsSource="{Binding Symbols}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <UniformGrid Rows="1" ColumnSpacing="4" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:Choice">
+              <c:StateButton Theme="{StaticResource ModeTile}" Height="52" IsOn="{Binding IsOn}" Command="{Binding Pick}" AutomationProperties.Name="{Binding Name}">
+                <StackPanel Spacing="4">
+                  <c:StrokeIcon Data="{Binding Icon}" Size="20" HorizontalAlignment="Center" />
+                  <TextBlock Text="{Binding Caption}" HorizontalAlignment="Center" />
+                </StackPanel>
+              </c:StateButton>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <StackPanel Spacing="6">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="small" Text="Title" />
+          <TextBlock Grid.Column="1" Classes="small" Text="Optional" />
+        </Grid>
+        <TextBox Name="TitleBox" Classes="field" Text="{Binding Title}" MaxLength="14" AutomationProperties.Name="Title" />
+      </StackPanel>
+
+      <Grid ColumnDefinitions="*,Auto" Height="30">
+        <TextBlock Text="What it sets" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Theme="{StaticResource QuietButton}" Height="30" CornerRadius="15" Padding="9,0,12,0"
+                Command="{Binding UseAmp}" IsEnabled="{Binding CanUseAmp}" AutomationProperties.Name="Use what the amp is set to">
+          <StackPanel Orientation="Horizontal" Spacing="5">
+            <c:StrokeIcon Data="{StaticResource Icon.Take}" Size="14" />
+            <TextBlock Text="Use what the amp is set to" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </Grid>
+
+      <StackPanel>
+        <ItemsControl ItemsSource="{Binding Routing}" ItemTemplate="{StaticResource ChoiceLine}" />
+
+        <Grid ColumnDefinitions="72,*" ColumnSpacing="10" Margin="0,0,0,8">
+          <TextBlock Classes="label" Text="EQ profile" />
+          <Border Grid.Column="1" Background="{StaticResource Well}" CornerRadius="8" Padding="3">
+            <Grid ColumnDefinitions="*,2*" ColumnSpacing="3">
+              <c:StateButton Theme="{StaticResource Segment}" Height="30" FontSize="12" Classes="plain" IsOn="{Binding IsProfileLeft}"
+                             Command="{Binding LeaveProfile}" Content="Leave" AutomationProperties.Name="EQ profile: Leave" />
+              <!-- The profiles are the amp's own, so there are some to pick only while it is connected. -->
+              <c:StateButton Name="ProfilePicker" Grid.Column="1" Theme="{StaticResource Segment}" Height="30" FontSize="12" IsOn="{Binding HasProfile}"
+                             IsEnabled="{Binding CanPickProfile}" AutomationProperties.Name="EQ profile: pick one">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Text="{Binding ProfileCaption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="130" />
+                  <c:StrokeIcon Data="{StaticResource Icon.ChevronDown}" Size="14" />
+                </StackPanel>
+                <c:StateButton.Flyout>
+                  <Flyout Placement="Bottom">
+                    <ItemsControl ItemsSource="{Binding Profiles}" MinWidth="180">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:Choice">
+                          <c:StateButton Theme="{StaticResource ListRow}" IsOn="{Binding IsOn}" Command="{Binding Pick}" Content="{Binding Caption}"
+                                         Click="OnProfileChosen" AutomationProperties.Name="{Binding Name}" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </Flyout>
+                </c:StateButton.Flyout>
+              </c:StateButton>
+            </Grid>
+          </Border>
+        </Grid>
+
+        <Grid ColumnDefinitions="72,*" ColumnSpacing="10" Margin="0,0,0,8">
+          <TextBlock Classes="label" Text="Volume" />
+          <Border Grid.Column="1" Background="{StaticResource Well}" CornerRadius="8" Padding="3">
+            <Grid ColumnDefinitions="*,2*" ColumnSpacing="3">
+              <c:StateButton Theme="{StaticResource Segment}" Height="30" FontSize="12" Classes="plain" IsOn="{Binding IsVolumeLeft}"
+                             Command="{Binding LeaveVolume}" Content="Leave" AutomationProperties.Name="Volume: Leave" />
+              <c:StateButton Grid.Column="1" Theme="{StaticResource Segment}" Height="30" FontSize="12" IsVisible="{Binding IsVolumeLeft}"
+                             Command="{Binding SetVolume}" Content="Set a level" AutomationProperties.Name="Volume: set a level" />
+              <!-- Once a level is set: the level, with a − and a + that stop at the ceiling. -->
+              <Border Grid.Column="1" Height="30" CornerRadius="6" Background="{DynamicResource Accent}" IsVisible="{Binding HasVolume}">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <RepeatButton Theme="{StaticResource IconButton}" Classes="onAccent" Width="30" Height="30" Command="{Binding VolumeDown}"
+                                AutomationProperties.Name="Volume: lower">
+                    <c:StrokeIcon Data="{StaticResource Icon.Minus}" Size="14" />
+                  </RepeatButton>
+                  <TextBlock Grid.Column="1" Text="{Binding VolumeText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AccentInk}"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  <RepeatButton Grid.Column="2" Theme="{StaticResource IconButton}" Classes="onAccent" Width="30" Height="30" Command="{Binding VolumeUp}"
+                                AutomationProperties.Name="Volume: raise">
+                    <c:StrokeIcon Data="{StaticResource Icon.Plus}" Size="14" />
+                  </RepeatButton>
+                </Grid>
+              </Border>
+            </Grid>
+          </Border>
+        </Grid>
+
+        <ItemsControl ItemsSource="{Binding Switches}" ItemTemplate="{StaticResource ChoiceLine}" />
+      </StackPanel>
+
+      <TextBlock Classes="hint" Text="{Binding Summary}" Margin="0,-8,0,0" />
+    </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

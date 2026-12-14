@@ -57,12 +57,7 @@ internal sealed class TrayMenu
         _widget = Item("Floating widget", () => shell.View.IsWidgetShown = !shell.View.IsWidgetShown, ticks: true);
         _mute = Item("Mute", () => shell.Amp.ToggleMute.Execute(null), ticks: true);
         _modes = new NativeMenuItem("Modes") { Menu = [] };
-        foreach (var mode in shell.Amp.Modes)
-        {
-            var item = Item(mode.Name, () => mode.Run.Execute(null), ticks: true);
-            _modeItems.Add((item, mode));
-            _modes.Menu.Add(item);
-        }
+        ListModes();
         _startup = Item("Start with Windows", () => shell.StartsWithWindows = !shell.StartsWithWindows, ticks: true);
         Menu =
         [
@@ -78,6 +73,11 @@ internal sealed class TrayMenu
             Item("Quit", quit),
         ];
         shell.Amp.StateChanged += Refresh;
+        shell.Amp.ModesChanged += () =>
+        {
+            ListModes();
+            Refresh();
+        };
         shell.View.PropertyChanged += (_, _) => Refresh();
         shell.StartupChanged += Refresh;
         Refresh();
@@ -89,6 +89,19 @@ internal sealed class TrayMenu
     public static string ToolTip(AmpViewModel amp) => amp.IsConnected
         ? $"Element IV: {amp.Level} dB, {amp.OutputName.ToLowerInvariant()}{(amp.IsMuted ? ", muted" : "")}"
         : $"Element IV: {amp.Status.ToLowerInvariant()}";
+
+    /// <summary>The user's modes as they are now. They can be added, changed and removed while the app runs.</summary>
+    private void ListModes()
+    {
+        _modeItems.Clear();
+        _modes.Menu!.Items.Clear();
+        foreach (var mode in _shell.Amp.Modes)
+        {
+            var item = Item(mode.Label, () => mode.Run.Execute(null), ticks: true);
+            _modeItems.Add((item, mode));
+            _modes.Menu.Add(item);
+        }
+    }
 
     private void Refresh()
     {

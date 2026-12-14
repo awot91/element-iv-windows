@@ -62,11 +62,22 @@
       </ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="vm:ModeItem">
-          <c:StateButton Theme="{StaticResource ModeTile}" IsOn="{Binding IsActive}" Command="{Binding Run}">
-            <StackPanel Spacing="5">
-              <c:StrokeIcon Data="{Binding Icon}" Size="20" HorizontalAlignment="Center" />
-              <TextBlock Text="{Binding Name}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="58" />
-            </StackPanel>
+          <c:StateButton Theme="{StaticResource ModeTile}" IsOn="{Binding IsActive}" Command="{Binding Run}" AutomationProperties.Name="{Binding Label}">
+            <!-- A right-click: the mode is the user's own, to change or to remove. -->
+            <c:StateButton.ContextFlyout>
+              <MenuFlyout>
+                <MenuItem Header="Edit…" Command="{Binding Edit}" />
+                <MenuItem Header="Remove" Command="{Binding Remove}" />
+              </MenuFlyout>
+            </c:StateButton.ContextFlyout>
+            <Panel>
+              <StackPanel Spacing="5" IsVisible="{Binding HasTitle}">
+                <c:StrokeIcon Data="{Binding Icon}" Size="20" HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding Name}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="58" />
+              </StackPanel>
+              <!-- Without a title the symbol has the tile to itself. -->
+              <c:StrokeIcon Data="{Binding Icon}" Size="28" IsVisible="{Binding !HasTitle}" />
+            </Panel>
           </c:StateButton>
         </DataTemplate>
       </ItemsControl.ItemTemplate>

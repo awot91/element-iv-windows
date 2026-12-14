@@ -59,4 +59,11 @@ public static class Placement
     public static PixelPoint Within(PixelPoint at, PixelSize window, PixelRect working) =>
         new(Math.Max(working.X, Math.Min(at.X, working.Right - window.Width)),
             Math.Max(working.Y, Math.Min(at.Y, working.Bottom - window.Height)));
+
+    /// <summary>
+    /// Where the top of a window has to be for its bottom to be on the screen: where it is, or
+    /// higher, and never above the top of the screen. For a window that has grown downwards.
+    /// </summary>
+    public static int HighEnough(int top, int height, PixelRect working) =>
+        Math.Min(top, Math.Max(working.Y, working.Bottom - height));
 }
