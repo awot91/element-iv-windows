@@ -314,6 +314,31 @@ A named mutex makes the app single-instance. Starting it again signals the runni
 opens its panel: somebody who starts it twice is looking for it. Closing a view never quits;
 Quit is in the tray menu only. Alt+F4 on a view hides it, but a Windows shutdown is never held up.
 
+## Installing
+
+The installer (Inno Setup, `packaging/ElementIV.iss`) is for one user and needs no administrator
+rights. The app goes to `%LocalAppData%\Programs\Element IV`, always the same place, so a newer
+version replaces it there. The zip stays, for a copy that runs from a folder.
+
+- While the app runs it holds the single-instance lock. The installer and the uninstaller look
+  for that lock (`AppMutex`) and ask for the app to be quit, instead of replacing files in use.
+- "Start with Windows" belongs to the app, so the installer has no box for it. Uninstalling
+  removes the Run entry only when it points at the installed copy; the entry of a copy from the
+  zip stays. The app itself counts the entry the same way: only one that points at the running
+  copy.
+- The settings folder is the app's, so uninstalling leaves it, and a reinstall finds the modes.
+- No publisher name and no web address go into Windows' list of apps.
+- Nothing is signed, so Windows warns the first time, as it does for the zip.
+
+`packaging/Test-Installer.ps1` checks this on Windows in CI. The installer stops while the lock is
+held; it installs, and installs over itself; uninstalling takes away a Run entry of its own copy,
+keeps one of another copy, and leaves the settings.
+
+The app's icon is the Element IV picture from the Stream Deck plugin. The tray has its own: the amp
+cut out of that picture and put on white, because the dark picture all but disappears at 16 px on
+a dark taskbar. Both pictures are in `packaging/icons`; the `.ico` files are those pictures scaled
+to each size Windows draws them at.
+
 ## Light
 
 Self-contained and trimmed: the publish folder carries only the parts of .NET and Avalonia the

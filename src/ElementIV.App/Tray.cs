@@ -11,6 +11,12 @@ namespace ElementIV.App;
 /// </summary>
 internal sealed class Tray : IDisposable
 {
+    /// <summary>
+    /// Not the app's icon: that picture is dark, and at 16 px on a dark taskbar it all but disappears.
+    /// This one has the amp on white.
+    /// </summary>
+    internal static readonly Uri IconUri = new("avares://ElementIV/Assets/tray.ico");
+
     private readonly Shell _shell;
     private readonly TrayIcon _icon;
     private readonly TrayMenu _menu;
@@ -21,7 +27,7 @@ internal sealed class Tray : IDisposable
         _menu = new TrayMenu(shell, quit);
         _icon = new TrayIcon
         {
-            Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://ElementIV/Assets/app.ico"))),
+            Icon = new WindowIcon(AssetLoader.Open(IconUri)),
             Menu = _menu.Menu,
             ToolTipText = TrayMenu.ToolTip(shell.Amp),
         };

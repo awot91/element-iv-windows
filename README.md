@@ -11,6 +11,20 @@ to the amp over its USB serial port, with code ported from the Stream Deck plugi
 _The widget, closed and open, with five modes added. Music is lit: the amp is set the way that
 mode sets it._
 
+## Install
+
+The [Releases](../../releases) page has two downloads:
+
+- **`ElementIV-<version>-setup.exe`** installs the app for your Windows user, without
+  administrator rights. It adds a Start menu entry and an entry under Settings → Apps to uninstall
+  it from, and a newer version installs over the old one. Uninstalling keeps your settings and
+  modes.
+- **`ElementIV-<version>-win-x64.zip`** is the same app as a folder that runs from anywhere,
+  without installing. Its `READ ME FIRST.txt` says how to start.
+
+Windows may say "Windows protected your PC" the first time, because the app is new and not
+signed: choose "More info", then "Run anyway".
+
 ## The two views
 
 - **Panel.** A left click on the tray icon opens it, with everything at once. It closes when
@@ -118,6 +132,12 @@ libraries it draws with. About 37 MB on disk, 15 MB zipped.
 The tests draw every view in every state into `artifacts/screens`, so a change to a view can be
 looked at without starting the app.
 
+CI does the rest on Windows, on every push: it makes the zip and the installer (Inno Setup 6,
+`packaging/ElementIV.iss`), and `packaging/Test-Installer.ps1` installs, updates and uninstalls
+the app to check the installer. A tag such as `v0.4.2` has to be the version in
+`Directory.Build.props`; for one, CI attaches the zip and the installer to the release of that
+name.
+
 ## Settings
 
 `%LocalAppData%\ElementIV\settings.json` holds the limits, the modes, where the widget was left
@@ -152,6 +172,7 @@ src/ElementIV.Core      no user interface: volume arithmetic, the amp as the app
                         the Element IV behind it (Serial/), and the amp that exists only in memory
 src/ElementIV.App       the app: one view model, two views of it, the tray icon, the settings file
 tests/                  one project of tests for each
+packaging/              the installer, its check, READ ME FIRST.txt for the zip, the icons' pictures
 docs/DESIGN.md          why it is built the way it is
 docs/images/            the pictures of the widget at the top of this page
 ```

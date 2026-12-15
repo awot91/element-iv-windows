@@ -1,0 +1,95 @@
+Element IV for Windows
+
+This is the copy that runs from a folder, without installing. To install
+it instead, with a Start menu entry and an uninstaller, use the
+ElementIV-...-setup.exe from the same page as this zip.
+
+BEFORE THE FIRST RUN
+1. Quit the Stream Deck app (right-click its tray icon, Quit) and close
+   JDS Labs Core if it is open. Only one program can have the amp at a time.
+2. If an earlier copy is still running, quit it (right-click its tray
+   icon, Quit). This one replaces it.
+3. Have the amp switched on and connected by USB.
+
+THE FIRST RUN
+1. Unzip this folder anywhere, for example into Documents. Keep the four
+   files together.
+2. Double-click ElementIV.exe.
+   Windows may say "Windows protected your PC", because the app is new and
+   not signed. Choose "More info", then "Run anyway".
+3. Within a second or two the pill should show the level that is on the
+   amp's own screen. Click the tray icon: the panel should say "Connected".
+4. About a second after that, the app tests how your amp's firmware takes
+   settings. This happens once (and once more after a firmware update).
+   If something is playing you hear half a second of silence. Nothing on
+   the amp should be different afterwards.
+
+IF IT DOES NOT CONNECT
+The panel says which of these it is:
+- "Not found": Windows shows no serial port for the amp. Is it on?
+- "In use by another app": the Stream Deck app or JDS Labs Core has it.
+- "Not answering": the port opened but the amp said nothing.
+Whichever it is, send amp.log (see below). It says what was tried and
+what came back.
+
+MODES
+A mode is one button that sets several things at once. There are none
+until you add your own.
+- To add one: the sliders icon, then "Add a mode" under Modes. Pick a
+  symbol, type a title if you want one, and choose what the mode sets.
+  Everything starts on "Leave", so a mode changes only what you pick.
+- "Use what the amp is set to" asks the amp how it is set right now and
+  fills that in. The volume is left out.
+- To change or remove one: "Edit" on its line in Settings, or a
+  right-click on it in the panel or the widget.
+- The arrows in Settings set the order. There can be ten.
+Making or changing a mode never changes anything on the amp. Using one
+does. A level in a mode never goes above the ceiling you set for that
+output.
+
+GOING BACK FROM A MODE
+Click a lit mode again and the amp goes back to how it was set before you
+picked modes: output, input, EQ profile, loudness, crossfeed and the LED.
+- One setup is remembered. After Game, then Movies, then Music, a second
+  click on Music goes straight back to what you had before Game.
+- If you change something by hand that the last mode set (its input,
+  say), that mode is no longer lit, and the next mode you pick remembers
+  the setup it is picked from. The volume can be turned freely.
+- The volume is handled with more care than the rest. Going back never
+  leaves an output louder than it was before the modes, and it turns the
+  volume up in two cases only:
+    Headphones that come back come on at -40 dB or quieter and are then
+    turned up again to where they were set.
+    If the mode you go back from set a volume of its own (Night at
+    -45 dB), the volume from before is brought back.
+  Otherwise the volume stays where you have it.
+- Two modes that differ only in their volume are lit at the same time. A
+  click on the one whose volume is not set yet sets it. Point at a lit
+  mode: if a click goes back, it says so.
+- What is remembered is kept when you quit the app.
+
+HOW THE APP TALKS TO THE AMP
+- It does not hold on to the amp. It opens the amp's port when you use a
+  control, open the panel or point at the widget, and gives it back
+  2 seconds after the last use.
+- So the level shown is what the amp said the last time it was asked. If
+  you turn the knob on the amp, the widget shows the new level when you
+  next point at it.
+- A button lights when the amp has confirmed the change, a moment after
+  the click.
+
+GOOD TO KNOW
+- To quit: right-click the tray icon and choose Quit. Closing the widget
+  only hides it.
+- Everything the app keeps is in %LocalAppData%\ElementIV (paste that
+  into the address bar of File Explorer):
+    settings.json   limits, modes, where the widget was left
+    amp.log         what was sent to the amp and what went wrong
+    crash.log       only if the app had to close because of a problem
+- If the app ever picks the wrong serial port, quit it and change
+  "port": "auto" in settings.json to the amp's port, for example
+  "port": "COM7".
+- ElementIV.exe --simulate runs the app on a simulated amp, without
+  touching yours. It is a way to try the mode editor first.
+- "Start with Windows" points Windows at this ElementIV.exe. Switch it
+  off before you delete or move the folder.
