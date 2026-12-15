@@ -1,11 +1,15 @@
 # Element IV for Windows
 
 A small Windows app for the JDS Labs Element IV: volume, mute, output, input, DAC filter, loudness,
-crossfeed, LED, EQ profiles and modes, from a floating widget or from a panel at the tray.
+crossfeed, LED, EQ profiles and modes, from a floating widget or from a panel at the tray. It talks
+to the amp over its USB serial port, with code ported from the Stream Deck plugin.
 
-**Status: preview.** The app talks to the Element IV over its USB serial port. That code is a
-port of the Stream Deck plugin's and is tested against a simulated amp; it has not been run with
-a real Element IV yet, and neither has the Windows serial driver underneath it.
+<p><img src="docs/images/widget-pill.png" width="376" alt="The widget closed into a pill: the output, the volume, a level bar, mute, open and hide"></p>
+
+<p><img src="docs/images/widget-card.png" width="376" alt="The widget opened into a card: the volume on a ring, mute, headphones or speakers, USB or optical, loudness, crossfeed, LED, the DAC filter, the EQ profile and five modes, with Music lit"></p>
+
+_The widget, closed and open, with five modes added. Music is lit: the amp is set the way that
+mode sets it._
 
 ## The two views
 
@@ -149,4 +153,5 @@ src/ElementIV.Core      no user interface: volume arithmetic, the amp as the app
 src/ElementIV.App       the app: one view model, two views of it, the tray icon, the settings file
 tests/                  one project of tests for each
 docs/DESIGN.md          why it is built the way it is
+docs/images/            the pictures of the widget at the top of this page
 ```
