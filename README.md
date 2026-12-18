@@ -183,3 +183,13 @@ packaging/              the installer, its check, READ ME FIRST.txt for the zip,
 docs/DESIGN.md          why it is built the way it is
 docs/images/            the pictures of the widget at the top of this page
 ```
+
+## How it was built
+
+I used an AI coding assistant to help build this project.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).
+
+This is an independent project, not affiliated with or endorsed by JDS Labs.
