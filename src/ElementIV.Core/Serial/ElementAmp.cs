@@ -60,7 +60,8 @@ public sealed class ElementAmp : IAmp
 
     private Task _tail = Task.CompletedTask; // the end of the queue
     private long _operatedAt, _operationFailedAt = long.MinValue / 2, _answers;
-    private int _attempt, _retryRound, _refreshRound;
+    private int _attempt, _retryRound, _refreshRound, _followRound;
+    private TimeSpan? _follow; // Sync display: how often the amp is read while somebody looks at the app
     private TimeSpan _refreshMaxAge = TimeSpan.MaxValue;
     private bool _testing, _disposed;
     private readonly HashSet<string> _told = [];
@@ -116,6 +117,33 @@ public sealed class ElementAmp : IAmp
         if (_error is not null) await Retry();
         else RefreshSoon(_timings.Fresh);
     });
+
+    public void Follow(TimeSpan? every) => _loop.Post(() =>
+    {
+        if (every == _follow || _disposed) return;
+        _follow = every;
+        var round = ++_followRound;
+        _device.Hold(every is not null);
+        _log(every is { } interval ? $"sync display: reading the amp every {interval.TotalSeconds:0.##} s" : "sync display: off");
+        if (every is { } each) _ = Unattended("following the amp", () => FollowEvery(each, round));
+    });
+
+    /// <summary>
+    /// Sync display. A round reads what is older than half the interval, so what was read a moment
+    /// ago for the user is not read twice. It leaves the amp alone while the amp cannot be reached:
+    /// looking for it again has a pace of its own (<see cref="ScheduleRetry"/>).
+    /// </summary>
+    private async Task FollowEvery(TimeSpan every, int round)
+    {
+        while (true)
+        {
+            await Task.Delay(every);
+            if (round != _followRound || _disposed) return;
+            if (_error is not null) continue;
+            try { await RefreshNow(every / 2); }
+            catch (DeviceException) { } // Failed has been told, and looks for the amp again
+        }
+    }
 
     public Task<AmpState> Read() => _loop.Run(async () =>
     {

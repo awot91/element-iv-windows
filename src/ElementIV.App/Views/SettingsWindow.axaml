@@ -123,6 +123,22 @@
       </Grid>
     </Border>
 
+    <Border Background="{StaticResource Well}" CornerRadius="8" Padding="12,10">
+      <StackPanel Spacing="8">
+        <StackPanel Spacing="2">
+          <TextBlock Text="Sync display" FontSize="13" />
+          <TextBlock Classes="small" TextWrapping="Wrap"
+                     Text="Reads the amp every few seconds while the widget or the panel is on screen, so a change made on the amp shows up by itself. JDS Labs Core cannot connect while it is on." />
+        </StackPanel>
+        <UniformGrid Columns="4" ColumnSpacing="4">
+          <c:StateButton Theme="{StaticResource Segment}" Classes="plain" IsOn="{Binding IsSyncOff}" Command="{Binding SyncOff}" Content="Off" AutomationProperties.Name="Sync display off" />
+          <c:StateButton Theme="{StaticResource Segment}" Classes="plain" IsOn="{Binding IsSync2}" Command="{Binding Sync2}" Content="2 s" AutomationProperties.Name="Sync display every 2 seconds" />
+          <c:StateButton Theme="{StaticResource Segment}" Classes="plain" IsOn="{Binding IsSync5}" Command="{Binding Sync5}" Content="5 s" AutomationProperties.Name="Sync display every 5 seconds" />
+          <c:StateButton Theme="{StaticResource Segment}" Classes="plain" IsOn="{Binding IsSync10}" Command="{Binding Sync10}" Content="10 s" AutomationProperties.Name="Sync display every 10 seconds" />
+        </UniformGrid>
+      </StackPanel>
+    </Border>
+
     <StackPanel Spacing="8" IsVisible="{Binding IsSimulated}">
       <TextBlock Text="Preview" FontSize="14" FontWeight="SemiBold" />
       <TextBlock Classes="hint" Text="The app was started on a simulated amp, not your Element IV. Pick what the simulated amp does, to see how the app shows it." />

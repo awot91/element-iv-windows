@@ -59,6 +59,14 @@ public interface IAmp : IAsyncDisposable
     Task Refresh();
 
     /// <summary>
+    /// Sync display: reads the amp every <paramref name="every"/> and keeps its port open in
+    /// between, so that a change made on the amp's knob, on its front panel or in JDS Labs Core
+    /// shows up without anybody asking. Null stops it, and the port is given back after the usual
+    /// wait. Returns at once.
+    /// </summary>
+    void Follow(TimeSpan? every);
+
+    /// <summary>
     /// Reads again what is no longer fresh, waits for it and says how the amp is set. For what is
     /// about to be written down, as a mode is from the way the amp is set. It does not throw: an
     /// amp that cannot be reached shows in the state.

@@ -940,6 +940,106 @@ public sealed class ElementAmpTests : IAsyncDisposable
         Assert.Equal(custom, Whole());
     }
 
+    // ---- Sync display
+
+    [Fact]
+    public async Task Without_sync_display_the_amp_is_not_read_while_nobody_asks()
+    {
+        var amp = await Connected();
+        await Pause();
+        var asked = _sim.Since(0).Count;
+        _sim.TurnKnobTo(-20);
+        await Task.Delay(400, TestContext.Current.CancellationToken);
+        Assert.Equal(asked, _sim.Since(0).Count);
+        Assert.Equal(-30, amp.State.VolumeDb); // so the turn is not seen until somebody asks
+    }
+
+    [Fact]
+    public async Task With_sync_display_a_change_made_on_the_amp_or_in_Core_shows_up_without_anybody_asking()
+    {
+        var amp = await Connected();
+        amp.Follow(TimeSpan.FromMilliseconds(100));
+        _sim.TurnKnobTo(-20);
+        await Until(() => amp.State.VolumeDb == -20, 1000);
+        _sim.PressKnob(); // the front panel switches to the headphones
+        await Until(() => amp.State is { Output: Output.Headphones, VolumeDb: -40 }, 1000);
+        // JDS Labs Core picks another EQ profile for the headphones.
+        for (var i = 0; i < _sim.Profiles.Count; i++)
+            if (_sim.Profiles[i].Type == Headphone) _sim.Profiles[i] = _sim.Profiles[i] with { Active = _sim.Profiles[i].Id == 1 };
+        await Until(() => amp.State.ActiveProfile == "1", 1000);
+
+        amp.Follow(null);
+        await Pause();
+        var asked = _sim.Since(0).Count;
+        await Task.Delay(400, TestContext.Current.CancellationToken);
+        Assert.Equal(asked, _sim.Since(0).Count); // stopped: nothing is read any more
+    }
+
+    [Fact]
+    public async Task Sync_display_keeps_the_port_open_between_reads_and_gives_it_back_once_it_stops()
+    {
+        var amp = await Connected(Fast with { Device = Fast.Device with { IdleClose = TimeSpan.FromMilliseconds(100) } });
+        await Until(() => !_sim.IsOpen);
+        var opens = _sim.Opens;
+        amp.Follow(TimeSpan.FromMilliseconds(150));
+        await Until(() => _sim.IsOpen); // the first read opens it
+        var asked = _sim.Since(0).Count;
+        var clock = Stopwatch.StartNew();
+        while (clock.ElapsedMilliseconds < 700)
+        {
+            Assert.True(_sim.IsOpen); // through several reads, each followed by more than the idle wait
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+        Assert.True(_sim.Since(0).Count > asked);
+        Assert.Equal(opens + 1, _sim.Opens); // opened once, not again for every read
+        amp.Follow(null);
+        await Until(() => !_sim.IsOpen); // after the usual wait it is given back
+        Assert.Equal(Link.Connected, amp.State.Link); // which is not losing the amp
+
+        // Following that starts right after a use: the wait that use began does not close the port.
+        await amp.Nudge(-1);
+        amp.Follow(TimeSpan.FromMilliseconds(150));
+        opens = _sim.Opens;
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+        Assert.True(_sim.IsOpen);
+        Assert.Equal(opens, _sim.Opens);
+    }
+
+    [Fact]
+    public async Task Sync_display_leaves_looking_for_an_amp_that_is_away_to_its_own_pace_and_follows_it_again_once_it_is_back()
+    {
+        var amp = await Connected(Fast with { Device = Fast.Device with { IdleClose = TimeSpan.FromMilliseconds(100) } });
+        amp.Follow(TimeSpan.FromMilliseconds(40));
+        _sim.Unplug();
+        await Until(() => amp.State.Link == Link.NotFound);
+        var tries = _sim.OpenAttempts;
+        await Task.Delay(400, TestContext.Current.CancellationToken);
+        Assert.Equal(tries, _sim.OpenAttempts); // the amp is looked for in the list of ports, not by opening it ten times a second
+        _sim.Plug();
+        await Until(() => amp.State.Link == Link.Connected);
+        var opens = _sim.Opens;
+        _sim.TurnKnobTo(-25);
+        await Until(() => amp.State.VolumeDb == -25, 1000);
+        await Task.Delay(300, TestContext.Current.CancellationToken);
+        Assert.Equal(opens, _sim.Opens); // and the port is held again, not given back after the look that found the amp
+    }
+
+    [Fact]
+    public async Task Sync_display_does_not_knock_on_the_port_every_round_while_another_program_has_it()
+    {
+        var amp = await Connected(Fast with { RetryFirst = TimeSpan.FromMilliseconds(300), RetryMax = TimeSpan.FromSeconds(1) });
+        amp.Follow(TimeSpan.FromMilliseconds(40));
+        _sim.Busy = true; // JDS Labs Core takes the port as soon as it is free
+        _sim.Unplug(); // and it is free: the cable was pulled and put back
+        _sim.Plug();
+        await Until(() => amp.State.Link == Link.Busy);
+        var tries = _sim.OpenAttempts;
+        await Task.Delay(400, TestContext.Current.CancellationToken);
+        Assert.InRange(_sim.OpenAttempts - tries, 0, 2); // looking again keeps its own pace, not one try per round
+        _sim.Busy = false; // Core lets go
+        await Until(() => amp.State.Link == Link.Connected, 3000);
+    }
+
     // ---- Losing the amp and finding it again
 
     [Fact]

@@ -35,8 +35,13 @@ public sealed class SettingsViewModel : Observable, IDisposable
         PretendNotFound = new Command(() => _ = _demo?.Pretend(Link.NotFound));
         PretendBusy = new Command(() => _ = _demo?.Pretend(Link.Busy));
         AddMode = new Command(() => _shell.EditMode());
+        SyncOff = new Command(() => SyncSeconds = 0);
+        Sync2 = new Command(() => SyncSeconds = 2);
+        Sync5 = new Command(() => SyncSeconds = 5);
+        Sync10 = new Command(() => SyncSeconds = 10);
         _amp.StateChanged += OnAmpChanged;
         _shell.StartupChanged += OnStartupChanged;
+        _shell.SyncChanged += OnSyncChanged;
         _shell.ModesChanged += ListModes;
         ListModes();
     }
@@ -46,6 +51,7 @@ public sealed class SettingsViewModel : Observable, IDisposable
     {
         _amp.StateChanged -= OnAmpChanged;
         _shell.StartupChanged -= OnStartupChanged;
+        _shell.SyncChanged -= OnSyncChanged;
         _shell.ModesChanged -= ListModes;
     }
 
@@ -61,6 +67,15 @@ public sealed class SettingsViewModel : Observable, IDisposable
     {
         Raise(nameof(StartsWithWindows));
         Raise(nameof(StartupCaption));
+    }
+
+    private void OnSyncChanged()
+    {
+        Raise(nameof(SyncSeconds));
+        Raise(nameof(IsSyncOff));
+        Raise(nameof(IsSync2));
+        Raise(nameof(IsSync5));
+        Raise(nameof(IsSync10));
     }
 
     public IReadOnlyList<LimitRow> Headphones { get; }
@@ -113,6 +128,22 @@ public sealed class SettingsViewModel : Observable, IDisposable
     public string StartupCaption => StartsWithWindows ? "On" : "Off";
 
     public ICommand ToggleStartup { get; }
+
+    // ---- Sync display: off, or how many seconds apart the amp is read
+    public int SyncSeconds
+    {
+        get => _shell.SyncSeconds;
+        set => _shell.SyncSeconds = value;
+    }
+
+    public bool IsSyncOff => SyncSeconds <= 0;
+    public bool IsSync2 => SyncSeconds == 2;
+    public bool IsSync5 => SyncSeconds == 5;
+    public bool IsSync10 => SyncSeconds == 10;
+    public ICommand SyncOff { get; }
+    public ICommand Sync2 { get; }
+    public ICommand Sync5 { get; }
+    public ICommand Sync10 { get; }
 
     // ---- only while the amp is the simulated one
     public bool IsSimulated => _demo is not null;

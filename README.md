@@ -38,17 +38,23 @@ app starts the way it was left.
 
 ## The amp
 
-The app finds the Element IV by itself among the serial ports. It does not hold the port: it
-opens it when you use a control, open the panel or point at the widget, and gives it back two
-seconds after the last use. The Stream Deck plugin and JDS Labs Core can therefore have the amp
+The app finds the Element IV by itself among the serial ports. Unless Sync display is on, it does
+not hold the port: it opens it when you use a control, open the panel or point at the widget, and
+gives it back two seconds after the last use. The Stream Deck plugin and JDS Labs Core can therefore have the amp
 at other times; only one program can have it at any one moment, and the app says "In use by
 another app" while that is somebody else.
 
 Two things follow from not holding the port:
 
-- What the views show is what the amp said the last time it was asked. A turn of the amp's own
-  knob shows up when you next open the panel or point at the widget, not while they sit there.
+- What the views show is what the amp said the last time it was asked. The amp never announces a
+  change, so a turn or a press of its knob or a change made in JDS Labs Core shows up when you
+  next open the panel, point at the widget or use a control, not while they sit there.
 - A button lights when the amp has confirmed the change, a moment after the click.
+
+**Sync display** (in Settings, off at first) reads the amp every 2, 5 or 10 seconds while the
+widget or the panel is on screen, so such changes show up by themselves. Meanwhile the app keeps
+the port open between reads, so JDS Labs Core cannot connect. With the app in the tray only,
+nothing is read and the port is given back as usual.
 
 The first time it reaches the amp, and again after a firmware update, the app tests how this
 firmware takes settings. That takes about two seconds and includes half a second of silence.
@@ -157,7 +163,8 @@ A mode sets only what it names. `symbol` is one of `Game`, `Music`, `Pc`, `Movie
 profile's number on the amp.
 
 `"port": "auto"` finds the amp by itself; `"port": "COM7"` names the port if that ever picks the
-wrong one. The `amp` part is the app's own: the output offset to go back to after a mute, how
+wrong one. `"syncSeconds"` is Sync display: 0 or left out is off, otherwise the seconds between
+two reads, at least 2. The `amp` part is the app's own: the output offset to go back to after a mute, how
 the LED was on before it was switched off, what the self-test found, and under `home` how the amp
 was set before modes were picked.
 

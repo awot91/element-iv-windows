@@ -72,9 +72,13 @@ HOW THE APP TALKS TO THE AMP
 - It does not hold on to the amp. It opens the amp's port when you use a
   control, open the panel or point at the widget, and gives it back
   2 seconds after the last use.
-- So the level shown is what the amp said the last time it was asked. If
-  you turn the knob on the amp, the widget shows the new level when you
-  next point at it.
+- So the level shown is what the amp said the last time it was asked. The
+  amp never announces a change: if you turn or press its knob, or change
+  something in JDS Labs Core, the widget shows it when you next point at
+  it.
+- Or turn on Sync display in Settings. Then the app reads the amp every 2,
+  5 or 10 seconds while the widget or the panel is on screen. It keeps the
+  port open meanwhile, so JDS Labs Core cannot connect.
 - A button lights when the amp has confirmed the change, a moment after
   the click.
 

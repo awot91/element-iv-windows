@@ -139,6 +139,18 @@ public class RealAmpTests
     }
 
     [AvaloniaFact]
+    public async Task With_sync_display_a_turn_of_the_amps_knob_shows_on_the_widget_without_anybody_pointing_at_it()
+    {
+        await using var rig = new RealRig(new Settings { SyncSeconds = Shell.FastestSyncSeconds });
+        rig.Shell.Start(); // the widget is on screen, and nobody points at it
+        await rig.Connect();
+        rig.Sim.TurnKnobTo(-47);
+        await Until(() => rig.Shell.Amp.Level == Volume.Format(-47), 4000, () => rig.Shell.Amp.Level);
+        rig.Sim.PressKnob(); // the amp's own button: the headphones come on
+        await Until(() => rig.Shell.Amp.State.Output == Output.Headphones && rig.Shell.Amp.Level == Volume.Format(-40), 4000, () => $"{rig.Shell.Amp.State.Output} {rig.Shell.Amp.Level}");
+    }
+
+    [AvaloniaFact]
     public async Task A_mode_made_in_the_editor_sets_the_amp_and_lights_up()
     {
         await using var rig = new RealRig(new Settings { Limits = new Limits { HeadphonesCeilingDb = -30 } });

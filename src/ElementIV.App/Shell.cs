@@ -16,6 +16,9 @@ public sealed class Shell
     /// <summary>Two rows of the panel. More would be a list to read, and a mode is for not having to.</summary>
     public const int MaxModes = 10;
 
+    /// <summary>Sync display reads the amp no more often than this, whatever the settings file says.</summary>
+    public const int FastestSyncSeconds = 2;
+
     private static readonly TimeSpan SaveAfter = TimeSpan.FromMilliseconds(600);
 
     private readonly IAmp _amp;
@@ -69,10 +72,25 @@ public sealed class Shell
 
     public event Action? StartupChanged;
 
+    /// <summary>Sync display: how many seconds apart the amp is read while the widget or the panel is on screen; 0 is off.</summary>
+    public int SyncSeconds
+    {
+        get => _store.Current.SyncSeconds;
+        set
+        {
+            _store.Update(settings => settings with { SyncSeconds = Math.Max(0, value) });
+            Follow();
+            SyncChanged?.Invoke();
+        }
+    }
+
+    public event Action? SyncChanged;
+
     /// <summary>Shows what was showing when the app was last closed.</summary>
     public void Start()
     {
         if (View.IsWidgetShown) ShowWidget();
+        Follow();
     }
 
     /// <summary>The app was started a second time: whoever did that is looking for it.</summary>
@@ -182,6 +200,7 @@ public sealed class Shell
                     Amp.Attend();
                 }
                 else Widget?.Hide();
+                Follow();
                 Save();
                 break;
             case nameof(ShellViewModel.IsExpanded):
@@ -194,8 +213,20 @@ public sealed class Shell
                     Amp.Attend();
                 }
                 else Panel?.Hide();
+                Follow();
                 break;
         }
+    }
+
+    /// <summary>
+    /// Sync display reads the amp while somebody can see what it shows: while the widget or the
+    /// panel is on screen. With the app in the tray only, the amp is read when somebody asks.
+    /// </summary>
+    private void Follow()
+    {
+        var seconds = _store.Current.SyncSeconds;
+        var onScreen = View.IsWidgetShown || View.IsPanelOpen;
+        _amp.Follow(seconds > 0 && onScreen && !_hasQuit ? TimeSpan.FromSeconds(Math.Max(FastestSyncSeconds, seconds)) : null);
     }
 
     private void ShowWidget()

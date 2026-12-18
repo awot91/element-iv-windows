@@ -53,6 +53,7 @@ public sealed class ElementDevice
     private Task<ISerialLine>? _opening;
     private Task _closing = Task.CompletedTask; // the last close still under way
     private bool _shut; // given back for good: nothing opens it again
+    private bool _held; // Sync display: the port stays open between uses
     private Task _chain = Task.CompletedTask; // the end of the queue of commands
     private string _port = "auto";
     private int _queued, _sequence, _idleRound;
@@ -267,18 +268,29 @@ public sealed class ElementDevice
     }
 
     /// <summary>Gives the port back right away if nothing is using it and it is not meant to stay open.</summary>
-    public Task Release() => _queued == 0 && _pending.Count == 0 && _timings.IdleClose > TimeSpan.Zero ? Close() : Task.CompletedTask;
+    public Task Release() => _queued == 0 && _pending.Count == 0 && _timings.IdleClose > TimeSpan.Zero && !_held ? Close() : Task.CompletedTask;
+
+    /// <summary>
+    /// Keeps the port open between uses, for as long as the amp is read every few seconds anyway
+    /// (Sync display). Letting go starts the usual wait before the port is given back. Closing it
+    /// for good still closes it.
+    /// </summary>
+    public void Hold(bool held)
+    {
+        _held = held;
+        if (!held) TouchIdle();
+    }
 
     private void TouchIdle()
     {
         var round = ++_idleRound;
-        if (_timings.IdleClose <= TimeSpan.Zero || _line is null) return;
+        if (_timings.IdleClose <= TimeSpan.Zero || _line is null || _held) return;
         _ = CloseWhenIdle();
 
         async Task CloseWhenIdle()
         {
             await Task.Delay(_timings.IdleClose);
-            if (round != _idleRound || _line is null) return; // used again in the meantime, or gone by itself
+            if (round != _idleRound || _line is null || _held) return; // used again in the meantime, gone by itself, or held
             if (_queued == 0 && _pending.Count == 0)
             {
                 _log("giving the port back (idle)");

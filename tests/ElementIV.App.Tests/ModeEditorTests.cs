@@ -685,6 +685,11 @@ internal sealed class StubAmp : IAmp
 
     public Task Refresh() => Task.CompletedTask;
 
+    /// <summary>Every call of <see cref="Follow"/>, the last one last.</summary>
+    public List<TimeSpan?> Follows { get; } = [];
+
+    public void Follow(TimeSpan? every) => Follows.Add(every);
+
     public Task<AmpState> Read() => Task.FromResult(State);
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

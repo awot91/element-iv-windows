@@ -279,6 +279,9 @@ public sealed class DemoAmp : IAmp
 
     public Task Refresh() => _link == Link.Connected ? Do(Pause) : LookAgain();
 
+    /// <summary>Nothing but the app changes the simulated amp, so there is nothing to follow.</summary>
+    public void Follow(TimeSpan? every) { }
+
     public async Task<AmpState> Read()
     {
         await Refresh();

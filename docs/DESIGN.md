@@ -109,6 +109,24 @@ reading says how old it may be:
 What takes several commands (read, turn down, switch, read again) runs through one queue, so two
 presses cannot mix their commands.
 
+### Sync display
+
+Since the amp never says that its knob was turned, the only way to follow it is to keep asking.
+That is a setting, off at first, because asking every few seconds means keeping the port: JDS
+Labs Core cannot connect meanwhile, the same trade the Stream Deck plugin's Sync display makes.
+
+- The app asks the amp to be followed (`IAmp.Follow`) only while the widget or the panel is on
+  screen. From the tray alone nobody would see what was read.
+- While it follows, the port stays open between reads (`ElementDevice.Hold`), instead of being
+  opened again every few seconds. Stopping lets the usual wait run, and the port is given back.
+- A round reads the settings, the live output's level and the EQ profiles, unless they were read
+  within half the interval: what was read for the user a moment ago is not read twice.
+- A round waits its turn in the one queue, so it never comes between the commands of a press.
+- While the amp cannot be reached, following adds nothing: looking for it again keeps its own
+  pace (looking at the list of ports, for an amp that is unplugged). Once it is back, the reads go
+  on.
+- The interval is 2, 5 or 10 seconds in the app; a settings file cannot make it shorter than 2.
+
 ## A volume step runs exactly once
 
 The amp takes only relative steps. If the answer to a step is lost and the step is sent again,
@@ -342,8 +360,9 @@ to each size Windows draws them at.
 ## Light
 
 Self-contained and trimmed: the publish folder carries only the parts of .NET and Avalonia the
-app uses. The windows are made when first needed. Nothing polls: the views change when the amp
-code says its state changed, and the amp is asked only when somebody uses the app. The code has
+app uses. The windows are made when first needed. Nothing polls unless Sync display is on: the
+views change when the amp code says its state changed, and the amp is asked only when somebody
+uses the app. The code has
 no reflection in it, so it can also be compiled ahead of time, which starts faster and holds less
 memory; that build has to be made on Windows.
 

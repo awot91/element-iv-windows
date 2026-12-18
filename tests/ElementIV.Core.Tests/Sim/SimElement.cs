@@ -56,6 +56,9 @@ internal sealed class SimElement : ISerialDriver
     public Dictionary<string, double> Peak { get; } = new() { [Headphone] = double.NegativeInfinity, [Rca] = double.NegativeInfinity };
     public int Opens { get; private set; }
 
+    /// <summary>Every try to open the port, also those that fail because the amp is unplugged or busy.</summary>
+    public int OpenAttempts { get; private set; }
+
     private readonly object _gate = new();
     private Line? _open;
     private long _busyUntil;
@@ -111,6 +114,7 @@ internal sealed class SimElement : ISerialDriver
 
     public Task<ISerialLine> Open(string path, int baudRate)
     {
+        OpenAttempts++;
         if (path != "COM7" || !Plugged) throw new IOException($"Opening {path}: File not found");
         if (Busy || _open is not null) throw new IOException($"Opening {path}: Access denied");
         Opens++;

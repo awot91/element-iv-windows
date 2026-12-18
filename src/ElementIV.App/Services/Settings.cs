@@ -39,6 +39,12 @@ public sealed record Settings
     /// <summary>"auto" finds the amp among the serial ports; a port's name (COM7) is taken at its word.</summary>
     public string Port { get; init; } = "auto";
 
+    /// <summary>
+    /// Sync display: how many seconds apart the amp is read while the widget or the panel is on
+    /// screen. 0 is off, and then the amp is read only when somebody asks (<see cref="IAmp.Follow"/>).
+    /// </summary>
+    public int SyncSeconds { get; init; }
+
     /// <summary>What has to be remembered about the amp itself: see <see cref="AmpMemory"/>.</summary>
     public AmpMemory Amp { get; init; } = new();
 }
@@ -81,6 +87,7 @@ internal sealed class SettingsFile
     public LimitsFile? Limits { get; set; }
     public List<ModeFile?>? Modes { get; set; }
     public string? Port { get; set; }
+    public int? SyncSeconds { get; set; }
     public AmpFile? Amp { get; set; }
 
     public static SettingsFile From(Settings settings) => new()
@@ -92,6 +99,7 @@ internal sealed class SettingsFile
         Limits = LimitsFile.From(settings.Limits),
         Modes = [.. settings.Modes.Select(ModeFile.From)],
         Port = settings.Port,
+        SyncSeconds = settings.SyncSeconds,
         Amp = AmpFile.From(settings.Amp),
     };
 
@@ -108,6 +116,7 @@ internal sealed class SettingsFile
             Limits = (Limits ?? new LimitsFile()).ToLimits(),
             Modes = modes,
             Port = string.IsNullOrWhiteSpace(Port) ? Default.Port : Port.Trim(),
+            SyncSeconds = Math.Max(0, SyncSeconds ?? Default.SyncSeconds),
             Amp = (Amp ?? new AmpFile()).ToMemory(),
         };
     }
