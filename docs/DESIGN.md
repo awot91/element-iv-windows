@@ -395,4 +395,4 @@ What these tests cannot see:
 - Windows itself: the tray icon, see-through windows, always-on-top, dragging, the registry entry
   for starting with Windows.
 
-Those need a run on a real PC with the amp connected.
+Those are tested by hand: every feature has been tested on a real PC with the Element IV connected.
