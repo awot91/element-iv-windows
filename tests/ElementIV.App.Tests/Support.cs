@@ -15,14 +15,16 @@ internal sealed class Rig : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "element-iv-tests", Guid.NewGuid().ToString("N"));
 
-    public Rig(Settings? settings = null, bool connected = true, bool modes = true)
+    /// <param name="amp">An amp in memory made for the test; by default one that answers at once and never gives its port back.</param>
+    /// <param name="simulated">Whether the views say "Simulated amp", as they do when the app is started with one.</param>
+    public Rig(Settings? settings = null, bool connected = true, bool modes = true, Func<Clock, DemoAmp>? amp = null, bool simulated = true)
     {
-        Amp = new DemoAmp { Latency = TimeSpan.Zero, RisePause = TimeSpan.Zero };
+        Amp = amp?.Invoke(Clock) ?? new DemoAmp { Latency = TimeSpan.Zero, RisePause = TimeSpan.Zero, IdleClose = TimeSpan.Zero, Clock = Clock };
         Store = new SettingsStore(Path.Combine(_folder, "settings.json"));
         if (settings is not null) Store.Update(_ => settings);
         // The app comes without modes. Most tests start from somebody who has set some up.
         if (modes && Store.Current.Modes.Count == 0) Store.Update(current => current with { Modes = Samples.Modes });
-        Shell = new Shell(Amp, Store, Startup, Clock);
+        Shell = new Shell(Amp, Store, Startup, Clock, simulated);
         if (connected) Amp.Start();
         Settle();
     }
@@ -37,14 +39,16 @@ internal sealed class Rig : IDisposable
 
     public Shell Shell { get; }
 
-    /// <summary>The same settings file, read by a second run of the app.</summary>
+    /// <summary>The same settings file, read by a second run of the app, and the amp found again as at a start.</summary>
     public Shell Restarted()
     {
         Shell.Quit();
         var store = new SettingsStore(Store.FilePath);
         store.Load();
-        var shell = new Shell(new DemoAmp { Latency = TimeSpan.Zero, RisePause = TimeSpan.Zero }, store, Startup, Clock);
+        var amp = new DemoAmp { Latency = TimeSpan.Zero, RisePause = TimeSpan.Zero, IdleClose = TimeSpan.Zero, Clock = Clock };
+        var shell = new Shell(amp, store, Startup, Clock);
         shell.Start();
+        amp.Start();
         Settle();
         return shell;
     }
@@ -83,13 +87,18 @@ internal sealed class FakeStartup : IStartup
 /// <summary>A clock the tests move by hand.</summary>
 internal sealed class Clock : TimeProvider
 {
+    private static readonly DateTimeOffset Start = new(2026, 12, 19, 20, 0, 0, TimeSpan.Zero);
     private long _now = 1_000_000;
 
     public override long TimestampFrequency => 1000; // one tick is a millisecond
 
     public override long GetTimestamp() => _now;
 
+    public override DateTimeOffset GetUtcNow() => Start.AddMilliseconds(_now);
+
     public void Pass(int milliseconds) => _now += milliseconds;
+
+    public void Pass(TimeSpan time) => Pass((int)time.TotalMilliseconds);
 }
 
 /// <summary>Pictures of the views as the renderer draws them, for a person to look at.</summary>
@@ -108,6 +117,39 @@ internal static class Shots
         Directory.CreateDirectory(Folder);
         var file = Path.Combine(Folder, name + ".png");
         using (var stream = File.Create(file)) frame.Save(stream, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        return file;
+    }
+
+    /// <summary>
+    /// A window with the list that has dropped down from it. The list is a window of its own, drawn
+    /// apart; it is laid onto the picture of the window where it is on the screen.
+    /// </summary>
+    public static string SaveWithPopup(Window window, string name, double scale = 2)
+    {
+        if (window is Window { TransparencyLevelHint.Count: > 0 } clear) clear.Background = Brush.Parse("#0E1014");
+        window.SetRenderScaling(scale);
+        Rig.Settle();
+        var popup = window.GetVisualDescendants().OfType<Button>().Select(button => button.Flyout).OfType<Flyout>()
+            .First(flyout => flyout.IsOpen).Content as Control;
+        Assert.NotNull(popup);
+        var root = TopLevel.GetTopLevel(popup)!;
+        root.SetRenderScaling(scale);
+        Rig.Settle();
+        using var under = window.CaptureRenderedFrame()!;
+        using var over = root.CaptureRenderedFrame()!;
+        var at = root.PointToScreen(new Point(0, 0)) - window.PointToScreen(new Point(0, 0));
+        var size = under.PixelSize;
+        using var target = new Avalonia.Media.Imaging.RenderTargetBitmap(size, new Vector(96, 96));
+        using (var context = target.CreateDrawingContext())
+        {
+            // Where an image is drawn from is counted in its own pixels.
+            context.DrawImage(under, new Rect(0, 0, size.Width, size.Height), new Rect(0, 0, size.Width, size.Height));
+            context.DrawImage(over, new Rect(0, 0, over.PixelSize.Width, over.PixelSize.Height),
+                new Rect(at.X * scale, at.Y * scale, over.PixelSize.Width, over.PixelSize.Height));
+        }
+        Directory.CreateDirectory(Folder);
+        var file = Path.Combine(Folder, name + ".png");
+        using (var stream = File.Create(file)) target.Save(stream, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
         return file;
     }
 

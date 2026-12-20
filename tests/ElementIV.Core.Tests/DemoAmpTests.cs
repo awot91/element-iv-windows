@@ -7,7 +7,7 @@ public class DemoAmpTests
 {
     private static async Task<(DemoAmp Amp, List<AmpState> Seen, List<Notice> Told)> Connected(Limits? limits = null)
     {
-        var amp = new DemoAmp { Latency = TimeSpan.Zero, RisePause = TimeSpan.Zero, Limits = limits ?? new Limits() };
+        var amp = new DemoAmp { Latency = TimeSpan.Zero, RisePause = TimeSpan.Zero, IdleClose = TimeSpan.Zero, Limits = limits ?? new Limits() };
         var seen = new List<AmpState>();
         var told = new List<Notice>();
         amp.Changed += seen.Add;
@@ -35,6 +35,43 @@ public class DemoAmpTests
         Assert.All(seen.Where(s => s.Output == Output.Headphones), s => Assert.Equal(-40, s.HeadphonesDb)); // never heard at −32
         Assert.Equal("Switched to headphones", Assert.Single(told).Title);
         Assert.Contains("−40.0 dB", told[0].Text);
+        Assert.Equal(-32, told[0].TurnedDownFrom);
+    }
+
+    [Fact]
+    public async Task While_the_level_rises_the_state_says_where_it_is_heading()
+    {
+        var amp = new DemoAmp { Latency = TimeSpan.Zero, RisePause = TimeSpan.FromMilliseconds(30), IdleClose = TimeSpan.Zero };
+        amp.Start();
+        var seen = new System.Collections.Concurrent.ConcurrentQueue<AmpState>();
+        amp.Changed += seen.Enqueue;
+        await amp.MoveTo(-28); // from −32, a decibel at a time
+        Assert.Contains(seen, state => state.RisingTo == -28 && state.VolumeDb == -32);
+        Assert.Equal((-28.0, (double?)null), (amp.State.VolumeDb!.Value, amp.State.RisingTo));
+
+        var rise = amp.MoveTo(-10);
+        while (amp.State.VolumeDb < -26) await Task.Delay(5, TestContext.Current.CancellationToken);
+        Assert.Equal(-10, amp.State.RisingTo);
+        await amp.Hold();
+        await rise;
+        Assert.Null(amp.State.RisingTo);
+
+        seen.Clear();
+        await amp.MoveTo(-40); // down: nothing rises on the way
+        Assert.DoesNotContain(seen, state => state.RisingTo is not null);
+    }
+
+    [Fact]
+    public async Task The_port_is_open_while_it_is_used_and_given_back_after_a_moment_and_then_says_when_it_last_answered()
+    {
+        var amp = new DemoAmp { Latency = TimeSpan.Zero, RisePause = TimeSpan.Zero, IdleClose = TimeSpan.FromMilliseconds(60) };
+        var before = DateTimeOffset.UtcNow;
+        amp.Start();
+        await amp.SetLoudness(false);
+        Assert.Equal((true, (DateTimeOffset?)null), (amp.State.PortOpen, amp.State.ReadAt));
+        for (var waited = 0; amp.State.PortOpen && waited < 2000; waited += 5) await Task.Delay(5, TestContext.Current.CancellationToken);
+        Assert.False(amp.State.PortOpen);
+        Assert.InRange(amp.State.ReadAt!.Value, before, DateTimeOffset.UtcNow);
     }
 
     [Fact]

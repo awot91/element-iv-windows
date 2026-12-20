@@ -101,6 +101,9 @@ public sealed class ElementDevice
     /// <summary>The port closed without being asked to.</summary>
     public event Action? Disconnected;
 
+    /// <summary>The port was opened, or closed by whatever reason: <see cref="Connected"/> has changed.</summary>
+    public event Action? OpenChanged;
+
     /// <summary>Milliseconds on a clock that only goes forwards and is fine enough to space commands by.</summary>
     private static long Now => System.Diagnostics.Stopwatch.GetTimestamp() * 1000 / System.Diagnostics.Stopwatch.Frequency;
 
@@ -172,6 +175,7 @@ public sealed class ElementDevice
         if (!line.IsOpen) throw new DeviceException($"{path} closed while connecting.", Fault.Closed);
         Connections++;
         TouchIdle();
+        OpenChanged?.Invoke();
         return line;
     }
 
@@ -203,6 +207,7 @@ public sealed class ElementDevice
             Settle(entry.Id, new DeviceException("The COM port closed.", Fault.Closed));
         if (!unexpected) return;
         _log($"{path} closed");
+        OpenChanged?.Invoke();
         Disconnected?.Invoke();
     }
 
@@ -264,7 +269,9 @@ public sealed class ElementDevice
         if (_line is not { } line) return _closing;
         _line = null;
         var closing = line.Close();
-        return _closing = Task.WhenAny(closing, Task.Delay(_timings.DriverTimeout));
+        _closing = Task.WhenAny(closing, Task.Delay(_timings.DriverTimeout));
+        OpenChanged?.Invoke();
+        return _closing;
     }
 
     /// <summary>Gives the port back right away if nothing is using it and it is not meant to stay open.</summary>

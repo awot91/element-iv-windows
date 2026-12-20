@@ -7,9 +7,10 @@ namespace ElementIV.App.Tests;
 /// <summary>Where the floating widget is, and where it goes when it changes between pill and card.</summary>
 public class WidgetPlacementTests
 {
+    /// <summary>With ten modes: a card as tall as it gets, which with a notice on it no longer fits on the screen in places.</summary>
     private static Rig At(int x, int y)
     {
-        var rig = new Rig(new Settings { WidgetX = x, WidgetY = y });
+        var rig = new Rig(new Settings { WidgetX = x, WidgetY = y, Modes = ScreenTests.TenModes });
         rig.Shell.Start();
         Rig.Settle();
         return rig;
@@ -76,12 +77,12 @@ public class WidgetPlacementTests
     [AvaloniaFact]
     public void A_card_that_had_to_be_pushed_onto_the_screen_still_gives_the_pill_its_place_back()
     {
-        // Just above the middle the card opens downwards. Muted, it has a line more than usual and
-        // no longer fits below the pill, so it is pushed up a little.
+        // Just above the middle the card opens downwards. With a notice on it, it is taller than
+        // usual and no longer fits below the pill, so it is pushed up a little.
         using var rig = At(700, 603);
         var widget = rig.Shell.Widget!;
         var screen = widget.Screens.Primary!.WorkingArea;
-        rig.Amp.SetMuted(true);
+        Notify(rig); // beside the pill for now, and on the card once it opens
         var pill = widget.Rect();
         Toggle(rig);
         var card = widget.Rect();
@@ -118,19 +119,16 @@ public class WidgetPlacementTests
         var pill = widget.Rect();
         Toggle(rig);
         var card = widget.Rect();
-        rig.Amp.Select(Output.Speakers);
-        rig.Amp.Select(Output.Headphones); // turned down first, and the card says so in a line of its own
-        Rig.Settle();
+        Notify(rig); // a line of its own on the card
         Assert.True(widget.Rect().Height > card.Height);
         Assert.Equal(pill.BottomRight, widget.Rect().BottomRight); // it grew upwards, twice
     }
 
-    /// <summary>The headphones are turned down before they come on, and the card says so in a line of its own, for a few seconds.</summary>
+    /// <summary>Something the card says in a block of its own, for a few seconds: here a long one, to make the card a good deal taller.</summary>
     private static void Notify(Rig rig)
     {
-        rig.Amp.Nudge(4); // louder than headphones may come on, also when this is not the first time
-        rig.Amp.Select(Output.Speakers);
-        rig.Amp.Select(Output.Headphones);
+        rig.Shell.Amp.Show(new Notice(NoticeKind.Failure, "Something went wrong",
+            string.Join("\n", Enumerable.Range(1, 8).Select(line => $"Line {line} of what went wrong."))));
         Rig.Settle();
         Assert.True(rig.Shell.Amp.HasNotice);
     }
@@ -258,15 +256,15 @@ public class WidgetPlacementTests
     [AvaloniaFact]
     public void A_card_that_was_pushed_up_all_along_comes_back_from_its_corner_when_it_fits_again()
     {
-        // Muted, the card has a line more and does not fit below its pill.
+        // With a notice on it, the card is taller and does not fit below its pill.
         using var rig = At(700, 603);
         var widget = rig.Shell.Widget!;
         var screen = widget.Screens.Primary!.WorkingArea;
-        rig.Amp.SetMuted(true);
+        Notify(rig);
         Toggle(rig);
         Assert.True(widget.Rect().Y < 603 && widget.Rect().Bottom == screen.Bottom, $"this test needs a card that does not fit below the pill; it is {widget.Rect()}");
 
-        var again = rig.Restarted(); // an amp that is not muted: the card fits
+        var again = rig.Restarted(); // nothing to say: the card fits
         Assert.Equal(new PixelPoint(700, 603), again.Widget!.Rect().Position); // at its corner, not hanging from where the pushed card ended
         again.View.ToggleExpanded.Execute(null);
         Rig.Settle();

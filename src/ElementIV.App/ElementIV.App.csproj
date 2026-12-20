@@ -35,6 +35,9 @@
     <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
     <PackageReference Include="Avalonia.Themes.Simple" Version="$(AvaloniaVersion)" />
     <ProjectReference Include="../ElementIV.Core/ElementIV.Core.csproj" />
+    <!-- The typeface's licence goes beside the app, in the zip and in the installed folder. -->
+    <None Update="Assets/Fonts/OFL.txt" Link="Barlow font licence.txt" CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <InternalsVisibleTo Include="ElementIV.App.Tests" />
   </ItemGroup>
 </Project>

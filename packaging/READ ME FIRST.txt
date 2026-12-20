@@ -12,20 +12,21 @@ BEFORE THE FIRST RUN
 3. Have the amp switched on and connected by USB.
 
 THE FIRST RUN
-1. Unzip this folder anywhere, for example into Documents. Keep the four
+1. Unzip this folder anywhere, for example into Documents. Keep its
    files together.
 2. Double-click ElementIV.exe.
    Windows may say "Windows protected your PC", because the app is new and
    not signed. Choose "More info", then "Run anyway".
 3. Within a second or two the pill should show the level that is on the
-   amp's own screen. Click the tray icon: the panel should say "Connected".
+   amp's own screen. Click the tray icon: the panel should say "Connected"
+   while it talks to the amp, and "Updated just now" once it has let go.
 4. About a second after that, the app tests how your amp's firmware takes
    settings. This happens once (and once more after a firmware update).
    If something is playing you hear half a second of silence. Nothing on
    the amp should be different afterwards.
 
 IF IT DOES NOT CONNECT
-The panel says which of these it is:
+The panel says which of these it is, in amber beside the name:
 - "Not found": Windows shows no serial port for the amp. Is it on?
 - "In use by another app": the Stream Deck app or JDS Labs Core has it.
 - "Not answering": the port opened but the amp said nothing.
@@ -81,6 +82,9 @@ HOW THE APP TALKS TO THE AMP
   port open meanwhile, so JDS Labs Core cannot connect.
 - A button lights when the amp has confirmed the change, a moment after
   the click.
+- The dot beside the name in the panel and the open widget is filled
+  while the app talks to the amp, and a ring once it has let go. Then it
+  says how old what it shows is: "Updated 4 min ago".
 
 GOOD TO KNOW
 - To quit: right-click the tray icon and choose Quit. Closing the widget
@@ -95,5 +99,7 @@ GOOD TO KNOW
   "port": "COM7".
 - ElementIV.exe --simulate runs the app on a simulated amp, without
   touching yours. It is a way to try the mode editor first.
+- The app's typeface, Barlow, comes with it under the SIL Open Font
+  License: see "Barlow font licence.txt".
 - "Start with Windows" points Windows at this ElementIV.exe. Switch it
   off before you delete or move the folder.

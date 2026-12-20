@@ -4,12 +4,12 @@ A small Windows app for the JDS Labs Element IV: volume, mute, output, input, DA
 crossfeed, LED, EQ profiles and modes, from a floating widget or from a panel at the tray. It talks
 to the amp over its USB serial port, with code ported from the Stream Deck plugin.
 
-<p><img src="docs/images/widget-pill.png" width="376" alt="The widget closed into a pill: the output, the volume, a level bar, mute, open and hide"></p>
+<p><img src="docs/images/widget-pill.png" width="376" alt="The widget closed into a pill: the output, the volume, a bar to drag, mute, open and hide"></p>
 
-<p><img src="docs/images/widget-card.png" width="376" alt="The widget opened into a card: the volume on a ring, mute, headphones or speakers, USB or optical, loudness, crossfeed, LED, the DAC filter, the EQ profile and five modes, with Music lit"></p>
+<p><img src="docs/images/widget-card.png" width="376" alt="The widget opened into a card: headphones or speakers with the other one's level, the volume on a dial, minus, mute and plus, five modes with Music lit, and a block with the input, the EQ profile, loudness, crossfeed, the DAC filter and the LED"></p>
 
 _The widget, closed and open, with five modes added. Music is lit: the amp is set the way that
-mode sets it._
+mode sets it, and the small arrow says a second click goes back._
 
 ## Install
 
@@ -27,14 +27,24 @@ signed: choose "More info", then "Run anyway".
 
 ## The two views
 
-- **Panel.** A left click on the tray icon opens it, with everything at once. It closes when
-  you click somewhere else, like the flyouts Windows has there.
-- **Floating widget.** A pill that stays on top of other windows and can be dragged anywhere. The
-  arrow opens it into a card with the rest; the × hides it, and the app keeps running in the tray.
+- **Floating widget.** A pill that stays on top of other windows and can be dragged anywhere: the
+  output, the volume with a bar to drag, and mute. The arrow opens it into a card with the rest;
+  the × hides it, and the app keeps running in the tray.
+- **Panel.** A left click on the tray icon opens the same card as the widget's, at the tray. It
+  closes when you click somewhere else, like the flyouts Windows has there. "Float" in its corner
+  brings the widget back, or sends it away.
 
-Both show the same amp, so they cannot disagree. "Float" in the panel brings the widget back. A
-right click on the tray icon opens the menu, which is the only place the app can be quit from. The
-app starts the way it was left.
+Both show the same amp, so they cannot disagree. On the card:
+
+- The output switch shows the other output's level beside its name.
+- The dial is dragged, or turned with the mouse wheel over it. − and + step a decibel.
+- The arrows beside the EQ profile step through the profiles; a click on its name lists them.
+  "Filter" lists the three DAC filters.
+- The dot beside the name is filled while the app is talking to the amp ("Connected"), and a ring
+  once it has let go of it ("Updated just now", "Updated 4 min ago").
+
+A right click on the tray icon opens the menu, which is the only place the app can be quit from.
+The app starts the way it was left.
 
 ## The amp
 
@@ -42,7 +52,9 @@ The app finds the Element IV by itself among the serial ports. Unless Sync displ
 not hold the port: it opens it when you use a control, open the panel or point at the widget, and
 gives it back two seconds after the last use. The Stream Deck plugin and JDS Labs Core can therefore have the amp
 at other times; only one program can have it at any one moment, and the app says "In use by
-another app" while that is somebody else.
+another app" while that is somebody else. Meanwhile it shows how the amp was when it was last
+read, greyed, and how long ago that was. It looks again by itself, and at once when you open the
+panel or point at the widget.
 
 Two things follow from not holding the port:
 
@@ -97,7 +109,8 @@ mode changes them. A click on the lit mode puts that back.
 - A lit mode goes back only when there is nothing left for it to set. Two modes that differ only
   in their volume (Day at −25 dB, Night at −45 dB) are lit at the same time, because the volume
   does not count for that. With Day set, a click on Night turns the volume down, and a second
-  click on Night goes back. A lit mode says which it is when you point at it.
+  click on Night goes back. A lit mode that goes back has a small arrow in its corner, and says
+  so when you point at it.
 - What is remembered is kept when the app is closed, and the amp is asked how it is set before
   the app decides, so a change made on the amp itself counts too.
 
@@ -105,10 +118,12 @@ mode changes them. A click on the lit mode puts that back.
 
 - **A ceiling** per output (0 dB unless you change it). No control of the app goes above it.
 - **Headphones come on quietly.** If they are louder than −40 dB when you switch to them, they are
-  turned down first, before they go live, and the app says so.
-- **Up is paced, down is at once.** Dragging the bar or the ring up follows at 10 dB a second and
+  turned down first, before they go live, and the app says so under the level ("turned down from
+  −28.0"; in the pill, in place of the bar for a few seconds).
+- **Up is paced, down is at once.** Dragging the bar or the dial up follows at 10 dB a second and
   stops when you let go. The wheel and the + button never run more than 6 dB ahead of what you
-  hear, however fast they are turned.
+  hear, however fast they are turned. While the level rises, the bright arc is what you hear and
+  a dim one goes on to where it is heading ("rising to −22.0").
 - **Mute keeps the level**, and unmuting brings it back.
 - **Modes keep to the same rules.** A level in a mode stops at the ceiling of its output, in the
   editor and again when the mode is used, and a mode that switches to headphones turns them down
@@ -132,23 +147,23 @@ dotnet run --project src/ElementIV.App                       # the app
 dotnet publish src/ElementIV.App -c Release -r win-x64 -o publish/ElementIV
 ```
 
-The last line makes a folder that runs on a PC with nothing installed: `ElementIV.exe` and three
-libraries it draws with. About 37 MB on disk, 15 MB zipped.
+The last line makes a folder that runs on a PC with nothing installed: `ElementIV.exe`, three
+libraries it draws with, and the typeface's licence. About 40 MB on disk, 17 MB zipped.
 
 The tests draw every view in every state into `artifacts/screens`, so a change to a view can be
 looked at without starting the app.
 
 CI does the rest on Windows, on every push: it makes the zip and the installer (Inno Setup 6,
 `packaging/ElementIV.iss`), and `packaging/Test-Installer.ps1` installs, updates and uninstalls
-the app to check the installer. A tag such as `v0.4.2` has to be the version in
+the app to check the installer. A tag such as `v0.6.0` has to be the version in
 `Directory.Build.props`; for one, CI attaches the zip and the installer to the release of that
 name.
 
 ## Settings
 
-`%LocalAppData%\ElementIV\settings.json` holds the limits, the modes, where the widget was left
-and what the app has to remember about the amp. The limits and the modes are set in the app (the
-sliders icon). The file can be changed by hand too, while the app is not running. This is what
+`%LocalAppData%\ElementIV\settings.json` holds the limits, the modes, Sync display, where the
+widget was left and what the app has to remember about the amp. The limits, the modes and Sync
+display are set in the app (the sliders icon). The file can be changed by hand too, while the app is not running. This is what
 modes look like in it:
 
 ```json
@@ -184,6 +199,10 @@ docs/DESIGN.md          why it is built the way it is
 docs/images/            the pictures of the widget at the top of this page
 ```
 
+The card the widget opens into and the panel are one view, `Views/AmpCard.axaml`. The dial and
+the pill's bar are drawn by `Controls/Dial.cs` and `Controls/LevelSlider.cs`; the colours are in
+`Styles/Theme.axaml`.
+
 ## How it was built
 
 I used an AI coding assistant to help build this project.
@@ -193,3 +212,7 @@ I used an AI coding assistant to help build this project.
 MIT, see [LICENSE](LICENSE).
 
 This is an independent project, not affiliated with or endorsed by JDS Labs.
+
+The app comes with the Barlow typeface (Barlow and Barlow Semi Condensed), © 2017 The Barlow
+Project Authors, under the SIL Open Font License 1.1: `src/ElementIV.App/Assets/Fonts/OFL.txt`,
+and `Barlow font licence.txt` beside the app.

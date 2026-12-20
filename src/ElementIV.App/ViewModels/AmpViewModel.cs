@@ -11,32 +11,44 @@ namespace ElementIV.App.ViewModels;
 /// </summary>
 public sealed class AmpViewModel : Observable
 {
-    /// <summary>Where the bar turns amber and where it turns red.</summary>
-    public const double MidFromDb = -30, HighFromDb = -10;
-
     /// <summary>One click of the − and + buttons, one notch of the wheel.</summary>
     public const double StepDb = 1;
 
     private static readonly TimeSpan NoticeStays = TimeSpan.FromSeconds(5);
 
+    /// <summary>How long "turned down from" is said where the level is shown. In the pill it takes the bar's place meanwhile.</summary>
+    public static readonly TimeSpan NoteStays = TimeSpan.FromSeconds(4);
+
+    /// <summary>How often "updated 3 min ago" is worked out again.</summary>
+    private static readonly TimeSpan AgeTick = TimeSpan.FromSeconds(20);
+
     private readonly IAmp _amp;
     private readonly bool _simulated;
+    private readonly TimeProvider _clock;
     private readonly DispatcherTimer _noticeTimer = new() { Interval = NoticeStays };
+    private readonly DispatcherTimer _noteTimer = new() { Interval = NoteStays };
+    private readonly DispatcherTimer _ageTimer = new() { Interval = AgeTick };
     private AmpState _state;
     private Notice? _notice;
-    private double? _target;
+    private double? _asked; // the level the pointer asks for while it is held on the ring or the bar
+    private double? _turnedDownFrom; // an output came on turned down from this level, a moment ago
     private double _wheel; // what the wheel has turned that has not made half a decibel yet
 
     /// <param name="simulated">The amp is the one in memory; the views say so instead of "Connected".</param>
-    public AmpViewModel(IAmp amp, IEnumerable<Mode> modes, bool simulated = false)
+    /// <param name="clock">What "updated 3 min ago" is measured with.</param>
+    public AmpViewModel(IAmp amp, IEnumerable<Mode> modes, bool simulated = false, TimeProvider? clock = null)
     {
         _amp = amp;
         _simulated = simulated;
+        _clock = clock ?? TimeProvider.System;
         _state = amp.State;
         SetModes([.. modes]);
         amp.Changed += state => OnUi(() => Apply(state));
         amp.Noticed += notice => OnUi(() => Show(notice));
         _noticeTimer.Tick += (_, _) => EndNotice();
+        _noteTimer.Tick += (_, _) => EndNote();
+        _ageTimer.Tick += (_, _) => RaiseAge();
+        _ageTimer.Start();
 
         VolumeUp = new Command(() => Turn(1));
         VolumeDown = new Command(() => Turn(-1));
@@ -48,18 +60,21 @@ public sealed class AmpViewModel : Observable
         ToggleOutput = new Command(() => Fire(_amp.Select(_state.Output == Output.Headphones ? Output.Speakers : Output.Headphones)));
         SelectUsb = new Command(() => Fire(_amp.Select(Input.Usb)));
         SelectOptical = new Command(() => Fire(_amp.Select(Input.Optical)));
-        SelectFast = new Command(() => Fire(_amp.Select(DacFilter.Fast)));
-        SelectSlow = new Command(() => Fire(_amp.Select(DacFilter.Slow)));
-        SelectMinimumPhase = new Command(() => Fire(_amp.Select(DacFilter.MinimumPhase)));
-        NextFilter = new Command(() => Fire(_amp.Select((DacFilter)(((int)_state.Filter + 1) % 3))));
         ToggleLoudness = new Command(() => Fire(_amp.SetLoudness(!_state.Loudness)));
         ToggleCrossfeed = new Command(() => Fire(_amp.SetCrossfeed(!_state.Crossfeed)));
         ToggleLed = new Command(() => Fire(_amp.SetLed(!_state.Led)));
-        LookAgain = new Command(() => Fire(_amp.Refresh()));
+        PreviousProfile = new Command(() => StepProfile(-1));
+        NextProfile = new Command(() => StepProfile(1));
+        DismissNote = new Command(EndNote);
+        Filters = [.. new[] { DacFilter.Fast, DacFilter.Slow, DacFilter.MinimumPhase }.Select(filter =>
+            new FilterItem(filter, FilterText(filter), new Command(() => Fire(_amp.Select(filter)))))];
         Apply(_state);
     }
 
     public ObservableCollection<ProfileItem> Profiles { get; } = [];
+
+    /// <summary>The DAC filters the amp has, for the list under "Filter".</summary>
+    public IReadOnlyList<FilterItem> Filters { get; }
 
     /// <summary>The user's own modes, in their order. There are none until one is added.</summary>
     public ObservableCollection<ModeItem> Modes { get; } = [];
@@ -85,6 +100,7 @@ public sealed class AmpViewModel : Observable
         }
         LightModes();
         Raise(nameof(HasModes));
+        Raise(nameof(ModeColumns));
         ModesChanged?.Invoke();
     }
 
@@ -94,9 +110,11 @@ public sealed class AmpViewModel : Observable
     /// </summary>
     private void LightModes()
     {
+        // While the amp cannot be reached, how it was set stays in view, and so do the modes it was set by.
+        var shown = IsOut && _state.VolumeDb is not null ? _state with { Link = Link.Connected } : _state;
         // The state was put together with the limits of its time. A ceiling moved since can take the
         // mode that was set last out of use, and then nothing leads back from it any more.
-        var state = _state.BackFrom is { } last && !last.Matches(_state, _amp.Limits) ? _state with { BackFrom = null } : _state;
+        var state = shown.BackFrom is { } last && !last.Matches(shown, _amp.Limits) ? shown with { BackFrom = null } : shown;
         foreach (var mode in Modes)
         {
             mode.IsActive = mode.Mode.Matches(state, _amp.Limits);
@@ -114,49 +132,71 @@ public sealed class AmpViewModel : Observable
     public ICommand ToggleOutput { get; }
     public ICommand SelectUsb { get; }
     public ICommand SelectOptical { get; }
-    public ICommand SelectFast { get; }
-    public ICommand SelectSlow { get; }
-    public ICommand SelectMinimumPhase { get; }
-    public ICommand NextFilter { get; }
     public ICommand ToggleLoudness { get; }
     public ICommand ToggleCrossfeed { get; }
     public ICommand ToggleLed { get; }
-    public ICommand LookAgain { get; }
+    public ICommand PreviousProfile { get; }
+    public ICommand NextProfile { get; }
+    /// <summary>The pointer has come onto "turned down from" in the pill: the bar comes back.</summary>
+    public ICommand DismissNote { get; }
 
     // ---- the connection
     public bool IsConnected => _state.Link == Link.Connected;
-    public bool IsConnecting => _state.Link == Link.Connecting;
     public bool IsNotFound => _state.Link == Link.NotFound;
     public bool IsBusy => _state.Link == Link.Busy;
-    public bool IsNoReply => _state.Link == Link.NoReply;
+    /// <summary>The amp cannot be reached: what is shown is how it was last, and the controls stand back.</summary>
     public bool IsOut => _state.Link is Link.NotFound or Link.Busy or Link.NoReply;
 
+    /// <summary>
+    /// Beside the name: "Connected" while the app is talking to the amp, "Updated just now" once
+    /// it has given the port back, and why there is no amp when there is none.
+    /// </summary>
     public string Status => _state.Link switch
     {
-        Link.Connected => _simulated ? "Simulated amp" : "Connected",
+        Link.Connected when _simulated => "Simulated amp",
+        Link.Connected when !_state.PortOpen && Age(_state.ReadAt) is { } age => "Updated " + age,
+        Link.Connected => "Connected",
         Link.Connecting => "Looking for the amp",
         Link.NotFound => "Not found",
         Link.Busy => "In use by another app",
         _ => "Not answering",
     };
 
+    /// <summary>The dot beside the name is filled: the amp is being talked to right now.</summary>
+    public bool IsTalking => IsConnected && (_state.PortOpen || _simulated);
+
+    /// <summary>The dot is a ring: the amp is there, and the port has been given back until it is needed.</summary>
+    public bool IsResting => IsConnected && !IsTalking;
+
     public bool IsSimulated => _simulated;
 
-    public string OutTitle => _state.Link switch
-    {
-        Link.NotFound => "Element IV not found",
-        Link.Busy => "Another app is using the amp",
-        Link.NoReply => "The Element IV is not answering",
-        _ => "",
-    };
+    /// <summary>What hovering over the status says while the amp cannot be reached.</summary>
+    public string? StatusTip => IsOut ? OutText : null;
 
     public string OutText => _state.Link switch
     {
-        Link.NotFound => "Is it switched on and plugged in by USB? The widget keeps looking.",
-        Link.Busy => "Only one app can talk to the amp at a time. Close JDS Labs Core or the Stream Deck app and the widget reconnects by itself.",
+        Link.NotFound => "Is it switched on and plugged in by USB? The app keeps looking.",
+        Link.Busy => "Only one app can talk to the amp at a time. Close JDS Labs Core or the Stream Deck app and the app reconnects by itself.",
         Link.NoReply => "It is connected but silent. Switching it off and on usually helps.",
         _ => "",
     };
+
+    /// <summary>In a few words, under the level, for when no level was ever read.</summary>
+    private string OutHint => _state.Link switch
+    {
+        Link.NotFound => "switched on and plugged in?",
+        Link.Busy => "close JDS Labs Core to connect",
+        _ => "try switching it off and on",
+    };
+
+    /// <summary>"just now", "4 min ago", "2 h ago": how long ago, the way a person says it.</summary>
+    public static string Ago(TimeSpan time) =>
+        time < TimeSpan.FromMinutes(1) ? "just now"
+        : time < TimeSpan.FromHours(1) ? $"{(int)time.TotalMinutes} min ago"
+        : time < TimeSpan.FromDays(2) ? $"{(int)time.TotalHours} h ago"
+        : $"{(int)time.TotalDays} days ago";
+
+    private string? Age(DateTimeOffset? at) => at is { } then ? Ago(_clock.GetUtcNow() - then) : null;
 
     // ---- the level
     private double Ceiling => _amp.Limits.CeilingOf(_state.Output);
@@ -181,57 +221,78 @@ public sealed class AmpViewModel : Observable
     /// <summary>"−32.0"; the unit stands next to it.</summary>
     public string Level => Volume.Format(_state.VolumeDb);
 
-    public double Fraction => _state.VolumeDb is { } level ? Volume.Fraction(level, Ceiling) : 0;
+    /// <summary>The end of the ring and the bar: 0 dB, or the ceiling where that is higher.</summary>
+    public double ScaleTop => Math.Max(Volume.LowGainMaxDb, Ceiling);
 
-    /// <summary>Where the pointer has asked the level to go while it is still on its way; otherwise nothing.</summary>
-    public double? Target
-    {
-        get => _target;
-        private set => Set(ref _target, value);
-    }
+    public double CeilingDb => Ceiling;
 
-    public double MidFrom => Volume.Fraction(MidFromDb, Ceiling);
+    /// <summary>Where the ceiling is along the ring and the bar, 0 to 1. Beyond it nothing can be set.</summary>
+    public double CeilingFraction => Volume.Fraction(Ceiling, ScaleTop);
 
-    public double HighFrom => Volume.Fraction(HighFromDb, Ceiling);
+    public double Fraction => _state.VolumeDb is { } level ? Volume.Fraction(level, ScaleTop) : 0;
 
-    public bool IsMuted => _state.Muted;
-
-    public bool AtCeiling => _state.VolumeDb >= Ceiling;
-
-    /// <summary>The line under the bar that explains what is unusual about the level, when something is.</summary>
-    public string? LevelHint =>
-        IsMuted ? "Muted. Your level is kept, and unmuting brings it back."
-        : AtCeiling ? "The level stops here. You set the ceiling in Settings."
-        : null;
-
-    public bool HasLevelHint => LevelHint is not null;
-
-    /// <summary>"0", "−10": the top of the bar, next to its lock.</summary>
-    public string CeilingLabel => Volume.Format(Ceiling).Replace(".0", "");
-
-    public string FloorLabel => Volume.Format(Volume.FloorDb).Replace(".0", "");
-
-    public IReadOnlyList<string> ScaleLabels
+    /// <summary>
+    /// Where the level is going while it is on its way: where the pointer asks it to go, or where
+    /// a rise is heading. Null once it is there.
+    /// </summary>
+    public double? Heading
     {
         get
         {
-            var top = Ceiling;
-            return [.. Enumerable.Range(0, 4).Select(i => Volume.Format(Volume.RoundHalf(Volume.FloorDb + (top - Volume.FloorDb) * i / 4)).Replace(".0", ""))];
+            if (_state.VolumeDb is not { } level || IsOut) return null;
+            return (_asked ?? _state.RisingTo) is { } going && Math.Abs(going - level) >= 0.25 ? going : null;
         }
     }
+
+    public double? HeadingFraction => Heading is { } going ? Volume.Fraction(going, ScaleTop) : null;
+
+    /// <summary>On its way up: the ring shows what is heard bright and where it is going dim.</summary>
+    public bool IsRising => !IsMuted && Heading > _state.VolumeDb;
+
+    public bool IsMuted => _state.Muted;
+
+    /// <summary>The level is drawn in grey: muted, or as it was when the amp could last be reached.</summary>
+    public bool IsLevelDim => IsMuted || IsOut;
+
+    /// <summary>
+    /// The line under the level, when there is something to say about it: muted, rising to where,
+    /// turned down from where, or how old it is while the amp cannot be reached.
+    /// </summary>
+    public string? Note =>
+        IsOut ? (_state.VolumeDb is not null && Age(_state.ReadAt) is { } age ? "last updated " + age : OutHint)
+        : !IsConnected ? null
+        : IsMuted ? "muted"
+        : IsRising ? "rising to " + Volume.Format(Heading)
+        : _turnedDownFrom is { } from ? "turned down from " + Volume.Format(from)
+        : null;
+
+    /// <summary>The note is about a rise, which is drawn in the accent like the rise itself.</summary>
+    public bool IsNoteLit => IsConnected && IsRising;
+
+    /// <summary>
+    /// In the pill, in place of the bar for a few seconds: why the level just went down. Shorter
+    /// than under the dial, for the room the bar leaves.
+    /// </summary>
+    public string? PillNote => IsConnected && _turnedDownFrom is { } from ? "Lowered from " + Volume.Format(from) : null;
+
+    public bool HasPillNote => PillNote is not null;
+
+    /// <summary>The pill shows its bar: not while it says why the level went down, nor while there is no amp.</summary>
+    public bool ShowsBar => !IsOut && !HasPillNote;
 
     // ---- what is switched
     public bool IsHeadphones => _state.Output == Output.Headphones;
     public bool IsSpeakers => _state.Output == Output.Speakers;
     public string OutputName => IsHeadphones ? "Headphones" : "Speakers";
-    public string OutputCaption => $"{OutputName} volume";
-    public string RingCaption => $"dB · {OutputName}";
+
+    /// <summary>The level of the headphones while the speakers are live, beside their switch; empty otherwise.</summary>
+    public string HeadphonesIdle => IsHeadphones || _state.HeadphonesDb is null ? "" : Volume.Format(_state.HeadphonesDb);
+
+    public string SpeakersIdle => IsSpeakers || _state.SpeakersDb is null ? "" : Volume.Format(_state.SpeakersDb);
+
     public bool IsUsb => _state.Input == Input.Usb;
     public bool IsOptical => _state.Input == Input.Optical;
-    public bool IsFast => _state.Filter == DacFilter.Fast;
-    public bool IsSlow => _state.Filter == DacFilter.Slow;
-    public bool IsMinimumPhase => _state.Filter == DacFilter.MinimumPhase;
-    public string FilterCaption => "Filter: " + _state.Filter switch { DacFilter.Fast => "Fast", DacFilter.Slow => "Slow", _ => "Min" };
+    public string FilterName => FilterText(_state.Filter);
     public bool Loudness => _state.Loudness;
     public bool Crossfeed => _state.Crossfeed;
     public bool Led => _state.Led;
@@ -239,7 +300,19 @@ public sealed class AmpViewModel : Observable
     public string MuteCaption => IsMuted ? "Unmute" : "Mute";
     public string OutputTip => IsHeadphones ? "Output: headphones. Switch to speakers" : "Output: speakers. Switch to headphones";
     public bool HasModes => Modes.Count > 0;
+
+    /// <summary>Modes sit five to a row; fewer have the row to themselves.</summary>
+    public int ModeColumns => Math.Clamp(Modes.Count, 1, 5);
+
     public bool HasProfiles => Profiles.Count > 0;
+
+    /// <summary>"Fast", "Slow", "Min phase".</summary>
+    public static string FilterText(DacFilter filter) => filter switch
+    {
+        DacFilter.Slow => "Slow",
+        DacFilter.MinimumPhase => "Min phase",
+        _ => "Fast",
+    };
 
     // ---- what the user is told once
     public Notice? Notice
@@ -260,6 +333,15 @@ public sealed class AmpViewModel : Observable
     /// <summary>What a notice does by itself after a few seconds: it goes. The tests ask for it, instead of sitting through them.</summary>
     internal void EndNotice() => Notice = null;
 
+    /// <summary>What "turned down from" does by itself after a few seconds: it goes.</summary>
+    internal void EndNote()
+    {
+        _noteTimer.Stop();
+        if (_turnedDownFrom is null) return;
+        _turnedDownFrom = null;
+        RaiseNotes();
+    }
+
     public bool NoticeIsFailure => _notice?.Kind == NoticeKind.Failure;
 
     /// <summary>For the tray menu, which is not bound.</summary>
@@ -272,8 +354,19 @@ public sealed class AmpViewModel : Observable
 
     public void Show(Notice notice)
     {
-        Notice = null; // the same words a second time are told a second time
-        Notice = notice;
+        if (notice.TurnedDownFrom is { } from)
+        {
+            // Said in a few words where the level is shown, which is where the user looks for it.
+            _turnedDownFrom = from;
+            _noteTimer.Stop();
+            _noteTimer.Start();
+            RaiseNotes();
+        }
+        else
+        {
+            Notice = null; // the same words a second time are told a second time
+            Notice = notice;
+        }
         Noticed?.Invoke(notice);
     }
 
@@ -293,8 +386,9 @@ public sealed class AmpViewModel : Observable
     /// <summary>A click of − or +.</summary>
     public void Turn(double notches)
     {
-        Target = null;
+        _asked = null;
         _wheel = 0;
+        EndNote();
         Fire(_amp.Nudge(notches * StepDb));
     }
 
@@ -310,22 +404,36 @@ public sealed class AmpViewModel : Observable
         var send = Math.Truncate(_wheel * 2) / 2;
         if (send == 0) return;
         _wheel -= send;
-        Target = null;
+        _asked = null;
+        EndNote();
         Fire(_amp.Nudge(send));
     }
 
     /// <summary>The pointer has let go of the bar or the ring: a rise that is still under way stops where it is.</summary>
     private void EndMove()
     {
-        Target = null;
+        _asked = null;
+        RaiseLevel();
         Fire(_amp.Hold());
     }
 
+    /// <summary>The pointer asks for the level at a point of the ring or the bar; nothing past the ceiling.</summary>
     private void MoveTo(double fraction)
     {
-        var level = Volume.AtFraction(fraction, Ceiling);
-        Target = Volume.Fraction(level, Ceiling);
+        var level = Math.Min(Volume.AtFraction(fraction, ScaleTop), Ceiling);
+        _asked = level;
+        EndNote();
+        RaiseLevel();
         Fire(_amp.MoveTo(level));
+    }
+
+    /// <summary>The next EQ profile of the output that is live, or the one before; round from the last to the first.</summary>
+    private void StepProfile(int by)
+    {
+        if (Profiles.Count == 0) return;
+        var at = Profiles.ToList().FindIndex(profile => profile.IsActive);
+        var next = at < 0 ? (by > 0 ? 0 : Profiles.Count - 1) : ((at + by) % Profiles.Count + Profiles.Count) % Profiles.Count;
+        if (next != at) Fire(_amp.ActivateProfile(Profiles[next].Id));
     }
 
     private void Apply(AmpState state)
@@ -339,10 +447,36 @@ public sealed class AmpViewModel : Observable
             foreach (var profile in profiles) Profiles.Add(new ProfileItem(profile, new Command(() => Fire(_amp.ActivateProfile(profile.Id)))));
         }
         foreach (var profile in Profiles) profile.IsActive = profile.Id == state.ActiveProfile;
+        foreach (var filter in Filters) filter.IsActive = filter.Filter == state.Filter;
         LightModes();
-        if (_target is { } target && Math.Abs(target - Fraction) < 0.004) _target = null; // arrived
+        if (_asked is { } asked && state.VolumeDb is { } level && Math.Abs(asked - level) < 0.25) _asked = null; // arrived
         RaiseAll();
         StateChanged?.Invoke();
+    }
+
+    private void RaiseLevel()
+    {
+        Raise(nameof(Heading));
+        Raise(nameof(HeadingFraction));
+        Raise(nameof(IsRising));
+        Raise(nameof(Note));
+        Raise(nameof(IsNoteLit));
+    }
+
+    private void RaiseNotes()
+    {
+        Raise(nameof(Note));
+        Raise(nameof(PillNote));
+        Raise(nameof(HasPillNote));
+        Raise(nameof(ShowsBar));
+    }
+
+    /// <summary>"Updated just now" becomes "updated 1 min ago" without anything happening.</summary>
+    private void RaiseAge()
+    {
+        if (_state.PortOpen) return;
+        Raise(nameof(Status));
+        Raise(nameof(Note));
     }
 
     /// <summary>Starts something on the amp. It reports its own failures as notices, so nothing is awaited here.</summary>
@@ -362,6 +496,24 @@ public sealed class ProfileItem(EqProfile profile, ICommand select) : Observable
     public string Id => profile.Id;
 
     public string Name => profile.Name;
+
+    public ICommand Select => select;
+
+    public bool IsActive
+    {
+        get => _isActive;
+        set => Set(ref _isActive, value);
+    }
+}
+
+/// <summary>A DAC filter in the list under "Filter".</summary>
+public sealed class FilterItem(DacFilter filter, string name, ICommand select) : Observable
+{
+    private bool _isActive;
+
+    public DacFilter Filter => filter;
+
+    public string Name => name;
 
     public ICommand Select => select;
 

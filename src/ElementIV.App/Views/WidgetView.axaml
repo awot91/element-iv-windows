@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="using:ElementIV.App.Controls"
+             xmlns:v="using:ElementIV.App.Views"
              xmlns:vm="using:ElementIV.App.ViewModels"
              x:Class="ElementIV.App.Views.WidgetView"
              x:DataType="vm:ShellViewModel"
@@ -8,10 +9,10 @@
   <!-- View B: the floating widget. A pill that stays out of the way, and a card with the rest. -->
   <Panel>
 
-    <Border Name="Pill" Classes="card" Height="56" CornerRadius="28" Padding="8,0" BoxShadow="{StaticResource WidgetShadow}"
+    <Border Name="Pill" Classes="card" Height="52" CornerRadius="26" Padding="8,0" BoxShadow="{StaticResource WidgetShadow}"
             IsVisible="{Binding IsPill}">
-      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
-        <Button Theme="{StaticResource QuietButton}" Classes="accent" Width="36" Height="36" CornerRadius="18"
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="10">
+        <Button Classes="stand" Theme="{StaticResource QuietButton}" Width="36" Height="36" CornerRadius="18"
                 IsEnabled="{Binding Amp.IsConnected}" Command="{Binding Amp.ToggleOutput}"
                 AutomationProperties.Name="{Binding Amp.OutputTip}" ToolTip.Tip="{Binding Amp.OutputTip}">
           <Panel>
@@ -20,166 +21,61 @@
           </Panel>
         </Button>
 
-        <TextBlock Grid.Column="1" MinWidth="80" VerticalAlignment="Center" Classes.off="{Binding Amp.IsMuted}" IsVisible="{Binding !Amp.IsOut}">
-          <Run Text="{Binding Amp.Level}" FontSize="18" FontWeight="SemiBold" /><Run Text=" dB" FontSize="12" Foreground="{StaticResource InkDim}" />
+        <TextBlock Grid.Column="1" Classes="pillLevel" Classes.dim="{Binding Amp.IsLevelDim}" MinWidth="70" VerticalAlignment="Center">
+          <Run Text="{Binding Amp.Level}" /><Run Text="&#8202;dB" FontFamily="{StaticResource UiFont}" FontSize="12" FontWeight="Medium" Foreground="{StaticResource Ink3}" />
         </TextBlock>
-        <c:LevelBar Grid.Column="2" IsCompact="True" VerticalAlignment="Center" Fraction="{Binding Amp.Fraction}"
-                    MidFrom="{Binding Amp.MidFrom}" HighFrom="{Binding Amp.HighFrom}" IsMuted="{Binding Amp.IsMuted}"
-                    IsVisible="{Binding !Amp.IsOut}" />
-        <TextBlock Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Amp.Status}" FontSize="13" Foreground="{StaticResource InkDim}"
-                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" IsVisible="{Binding Amp.IsOut}" />
 
-        <Button Grid.Column="3" Theme="{StaticResource QuietButton}" Classes.danger="{Binding Amp.IsMuted}" Width="36" Height="36"
-                CornerRadius="18" IsVisible="{Binding !Amp.IsOut}" IsEnabled="{Binding Amp.IsConnected}" Command="{Binding Amp.ToggleMute}"
-                AutomationProperties.Name="{Binding Amp.MuteCaption}" ToolTip.Tip="{Binding Amp.MuteCaption}">
-          <Panel>
-            <c:StrokeIcon Data="{StaticResource Icon.Volume}" Size="18" IsVisible="{Binding !Amp.IsMuted}" />
-            <c:StrokeIcon Data="{StaticResource Icon.VolumeOff}" Size="18" IsVisible="{Binding Amp.IsMuted}" />
-          </Panel>
-        </Button>
-        <Button Grid.Column="3" Theme="{StaticResource QuietButton}" Width="36" Height="36" CornerRadius="18" IsVisible="{Binding Amp.IsOut}"
-                Command="{Binding Amp.LookAgain}" AutomationProperties.Name="Look again" ToolTip.Tip="Look again">
-          <c:StrokeIcon Data="{StaticResource Icon.Refresh}" Size="18" />
-        </Button>
-        <Button Grid.Column="4" Theme="{StaticResource IconButton}" Classes="round" Command="{Binding ToggleExpanded}"
-                AutomationProperties.Name="Expand" ToolTip.Tip="Expand">
-          <c:StrokeIcon Data="{StaticResource Icon.ChevronDown}" Size="18" />
-        </Button>
-        <Button Grid.Column="5" Theme="{StaticResource IconButton}" Classes="round" Command="{Binding HideWidget}"
+        <c:LevelSlider Grid.Column="2" VerticalAlignment="Center" IsVisible="{Binding Amp.ShowsBar}" IsEnabled="{Binding Amp.IsConnected}"
+                       Fraction="{Binding Amp.Fraction}" Heading="{Binding Amp.HeadingFraction}" Ceiling="{Binding Amp.CeilingFraction}"
+                       IsMuted="{Binding Amp.IsMuted}" Accent="{StaticResource Accent}" Surround="{StaticResource Card}"
+                       MoveCommand="{Binding Amp.MoveToFraction}" MoveEndedCommand="{Binding Amp.MoveEnded}"
+                       AutomationProperties.Name="Volume" Cursor="Hand" />
+        <!-- For a few seconds after an output came on quieter than it was: why. The pointer on it brings the bar back. -->
+        <TextBlock Name="PillNote" Grid.Column="2" Text="{Binding Amp.PillNote}" FontFamily="{StaticResource NumberFont}" FontSize="12.5" FontWeight="Medium" Foreground="{StaticResource Ink2}"
+                   Background="Transparent" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" IsVisible="{Binding Amp.HasPillNote}" />
+        <TextBlock Grid.Column="2" Text="{Binding Amp.Status}" FontSize="12" FontWeight="Medium" Foreground="{StaticResource Warn}"
+                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" IsVisible="{Binding Amp.IsOut}" ToolTip.Tip="{Binding Amp.OutText}" />
+
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4">
+          <Button Theme="{StaticResource IconButton}" Classes="round" Classes.lit="{Binding Amp.IsMuted}" IsVisible="{Binding !Amp.IsOut}"
+                  IsEnabled="{Binding Amp.IsConnected}" Command="{Binding Amp.ToggleMute}"
+                  AutomationProperties.Name="{Binding Amp.MuteCaption}" ToolTip.Tip="{Binding Amp.MuteCaption}">
+            <Panel>
+              <c:StrokeIcon Data="{StaticResource Icon.Volume}" Size="17" IsVisible="{Binding !Amp.IsMuted}" />
+              <c:StrokeIcon Data="{StaticResource Icon.VolumeOff}" Size="17" IsVisible="{Binding Amp.IsMuted}" />
+            </Panel>
+          </Button>
+          <Button Theme="{StaticResource IconButton}" Command="{Binding ToggleExpanded}" AutomationProperties.Name="Expand" ToolTip.Tip="Open">
+            <c:StrokeIcon Data="{StaticResource Icon.ChevronDown}" Size="17" />
+          </Button>
+        </StackPanel>
+        <Button Grid.Column="4" Theme="{StaticResource IconButton}" Margin="-10,0,0,0" Command="{Binding HideWidget}"
                 AutomationProperties.Name="Hide to the tray" ToolTip.Tip="Hide to the tray">
-          <c:StrokeIcon Data="{StaticResource Icon.Close}" Size="16" />
+          <c:StrokeIcon Data="{StaticResource Icon.Close}" Size="17" />
         </Button>
       </Grid>
     </Border>
 
-    <Border Name="Card" Classes="card" CornerRadius="16" Padding="16" BoxShadow="{StaticResource WidgetShadow}" IsVisible="{Binding IsExpanded}">
-      <StackPanel Spacing="12">
-
-        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
-          <Ellipse Classes="dot" Classes.ok="{Binding Amp.IsConnected}" Classes.out="{Binding Amp.IsOut}" VerticalAlignment="Center" />
-          <TextBlock Grid.Column="1" Text="Element IV" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
-          <TextBlock Grid.Column="2" Text="{Binding Amp.Status}" FontSize="12" Foreground="{StaticResource InkDim}" VerticalAlignment="Center"
-                     TextTrimming="CharacterEllipsis" IsVisible="{Binding Amp.IsSimulated}" />
-          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4">
+    <Border Name="Card" Classes="card" CornerRadius="18" Padding="16,8,16,14" BoxShadow="{StaticResource WidgetShadow}" IsVisible="{Binding IsExpanded}">
+      <StackPanel>
+        <Grid Height="36" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+          <Ellipse Classes="dot" Classes.talking="{Binding Amp.IsTalking}" Classes.resting="{Binding Amp.IsResting}" Classes.out="{Binding Amp.IsOut}"
+                   VerticalAlignment="Center" />
+          <TextBlock Grid.Column="1" Classes="name" Text="Element IV" />
+          <TextBlock Grid.Column="2" Classes="status" Classes.out="{Binding Amp.IsOut}" Text="{Binding Amp.Status}" ToolTip.Tip="{Binding Amp.StatusTip}" />
+          <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="0,0,-8,0">
             <Button Theme="{StaticResource IconButton}" Command="{Binding OpenSettings}" AutomationProperties.Name="Settings" ToolTip.Tip="Settings">
-              <c:StrokeIcon Data="{StaticResource Icon.Settings}" Size="18" />
+              <c:StrokeIcon Data="{StaticResource Icon.Settings}" Size="17" />
             </Button>
-            <Button Theme="{StaticResource IconButton}" Command="{Binding ToggleExpanded}" AutomationProperties.Name="Collapse" ToolTip.Tip="Collapse">
-              <c:StrokeIcon Data="{StaticResource Icon.ChevronUp}" Size="18" />
+            <Button Theme="{StaticResource IconButton}" Command="{Binding ToggleExpanded}" AutomationProperties.Name="Collapse" ToolTip.Tip="Close to the pill">
+              <c:StrokeIcon Data="{StaticResource Icon.ChevronUp}" Size="17" />
             </Button>
-            <Button Theme="{StaticResource IconButton}" Command="{Binding HideWidget}" AutomationProperties.Name="Hide to the tray"
-                    ToolTip.Tip="Hide to the tray">
-              <c:StrokeIcon Data="{StaticResource Icon.Close}" Size="16" />
+            <Button Theme="{StaticResource IconButton}" Command="{Binding HideWidget}" AutomationProperties.Name="Hide to the tray" ToolTip.Tip="Hide to the tray">
+              <c:StrokeIcon Data="{StaticResource Icon.Close}" Size="17" />
             </Button>
           </StackPanel>
         </Grid>
-
-        <ContentControl Content="{Binding Amp}" ContentTemplate="{StaticResource OutCard}" IsVisible="{Binding Amp.IsOut}" />
-
-        <StackPanel Classes="controls" Spacing="12" IsVisible="{Binding !Amp.IsOut}" IsEnabled="{Binding Amp.IsConnected}">
-
-          <Panel Name="Dial" Width="200" Height="200" HorizontalAlignment="Center" Background="Transparent">
-            <c:VolumeRing Fraction="{Binding Amp.Fraction}" Target="{Binding Amp.Target}" IsMuted="{Binding Amp.IsMuted}"
-                          AtCeiling="{Binding Amp.AtCeiling}" Accent="{StaticResource Accent}" Thickness="12"
-                          MoveCommand="{Binding Amp.MoveToFraction}" MoveEndedCommand="{Binding Amp.MoveEnded}" />
-            <StackPanel Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-              <TextBlock Text="{Binding Amp.Level}" FontSize="44" FontWeight="SemiBold" LetterSpacing="-0.9" HorizontalAlignment="Center"
-                         Classes.off="{Binding Amp.IsMuted}" />
-              <TextBlock Text="{Binding Amp.RingCaption}" FontSize="13" Foreground="{StaticResource InkDim}" HorizontalAlignment="Center" />
-            </StackPanel>
-            <TextBlock Classes="small" Text="{Binding Amp.FloorLabel}" Margin="18,0,0,2" HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                       IsHitTestVisible="False" />
-            <StackPanel Orientation="Horizontal" Spacing="3" Margin="0,0,14,2" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                        TextElement.Foreground="{StaticResource Accent}" IsHitTestVisible="False">
-              <c:StrokeIcon Data="{StaticResource Icon.Lock}" Size="11" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding Amp.CeilingLabel}" FontSize="11" />
-            </StackPanel>
-          </Panel>
-
-          <TextBlock Classes="hint" Classes.danger="{Binding Amp.IsMuted}" Text="{Binding Amp.LevelHint}" TextAlignment="Center"
-                     IsVisible="{Binding Amp.HasLevelHint}" />
-
-          <UniformGrid Columns="3" ColumnSpacing="8">
-            <RepeatButton Theme="{StaticResource QuietButton}" Classes="well" Height="44" Command="{Binding Amp.VolumeDown}"
-                          HorizontalAlignment="Stretch" AutomationProperties.Name="Volume down">
-              <c:StrokeIcon Data="{StaticResource Icon.Minus}" Size="18" />
-            </RepeatButton>
-            <Button Theme="{StaticResource QuietButton}" Classes="well" Classes.danger="{Binding Amp.IsMuted}" Height="44"
-                    HorizontalAlignment="Stretch" Command="{Binding Amp.ToggleMute}">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Panel>
-                  <c:StrokeIcon Data="{StaticResource Icon.Volume}" Size="16" IsVisible="{Binding !Amp.IsMuted}" />
-                  <c:StrokeIcon Data="{StaticResource Icon.VolumeOff}" Size="16" IsVisible="{Binding Amp.IsMuted}" />
-                </Panel>
-                <TextBlock Text="{Binding Amp.MuteCaption}" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
-            <RepeatButton Theme="{StaticResource QuietButton}" Classes="well" Height="44" Command="{Binding Amp.VolumeUp}"
-                          HorizontalAlignment="Stretch" AutomationProperties.Name="Volume up">
-              <c:StrokeIcon Data="{StaticResource Icon.Plus}" Size="18" />
-            </RepeatButton>
-          </UniformGrid>
-
-          <ContentControl Content="{Binding Amp}" ContentTemplate="{StaticResource OutputSwitch}" />
-          <ContentControl Content="{Binding Amp}" ContentTemplate="{StaticResource InputSwitch}" />
-
-          <UniformGrid Columns="4" ColumnSpacing="8">
-            <c:StateButton Theme="{StaticResource Chip}" Height="52" FontSize="11" IsOn="{Binding Amp.Loudness}" Command="{Binding Amp.ToggleLoudness}">
-              <StackPanel Spacing="4">
-                <c:StrokeIcon Data="{StaticResource Icon.Loudness}" Size="18" HorizontalAlignment="Center" />
-                <TextBlock Text="Loudness" HorizontalAlignment="Center" />
-              </StackPanel>
-            </c:StateButton>
-            <c:StateButton Theme="{StaticResource Chip}" Height="52" FontSize="11" IsOn="{Binding Amp.Crossfeed}" Command="{Binding Amp.ToggleCrossfeed}">
-              <StackPanel Spacing="4">
-                <c:StrokeIcon Data="{StaticResource Icon.Crossfeed}" Size="18" HorizontalAlignment="Center" />
-                <TextBlock Text="Crossfeed" HorizontalAlignment="Center" />
-              </StackPanel>
-            </c:StateButton>
-            <c:StateButton Theme="{StaticResource Chip}" Height="52" FontSize="11" IsOn="{Binding Amp.Led}" Command="{Binding Amp.ToggleLed}">
-              <StackPanel Spacing="4">
-                <c:StrokeIcon Data="{StaticResource Icon.Led}" Size="18" HorizontalAlignment="Center" />
-                <TextBlock Text="LED" HorizontalAlignment="Center" />
-              </StackPanel>
-            </c:StateButton>
-            <c:StateButton Theme="{StaticResource Chip}" Height="52" FontSize="11" Command="{Binding Amp.NextFilter}"
-                           ToolTip.Tip="DAC filter: click for the next one">
-              <StackPanel Spacing="4">
-                <c:StrokeIcon Data="{StaticResource Icon.Filter}" Size="18" HorizontalAlignment="Center" />
-                <TextBlock Text="{Binding Amp.FilterCaption}" HorizontalAlignment="Center" />
-              </StackPanel>
-            </c:StateButton>
-          </UniformGrid>
-
-          <Button Name="ProfileButton" Theme="{StaticResource QuietButton}" Classes="well" Height="44" Padding="12,0"
-                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsVisible="{Binding Amp.HasProfiles}">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="EQ profile" Foreground="{StaticResource InkDim}" VerticalAlignment="Center" />
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-                <TextBlock Text="{Binding Amp.ProfileName}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                <c:StrokeIcon Data="{StaticResource Icon.ChevronDown}" Size="16" />
-              </StackPanel>
-            </Grid>
-            <Button.Flyout>
-              <Flyout Placement="Bottom">
-                <ItemsControl ItemsSource="{Binding Amp.Profiles}" MinWidth="200">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:ProfileItem">
-                      <c:StateButton Theme="{StaticResource ListRow}" IsOn="{Binding IsActive}" Command="{Binding Select}" Content="{Binding Name}"
-                                     Click="OnProfileChosen" />
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </Flyout>
-            </Button.Flyout>
-          </Button>
-
-          <ContentControl Content="{Binding Amp}" ContentTemplate="{StaticResource ModeGrid}" IsVisible="{Binding Amp.HasModes}" />
-        </StackPanel>
-
-        <Border Background="{StaticResource Well}" CornerRadius="10" Padding="12" IsVisible="{Binding Amp.HasNotice}">
-          <ContentControl Content="{Binding Amp.Notice}" ContentTemplate="{StaticResource NoticeBar}" />
-        </Border>
+        <v:AmpCard DataContext="{Binding Amp}" />
       </StackPanel>
     </Border>
   </Panel>

@@ -27,12 +27,13 @@ public sealed class Shell
     private readonly DispatcherTimer _saveTimer = new() { Interval = SaveAfter };
     private bool _hasQuit;
 
-    public Shell(IAmp amp, SettingsStore store, IStartup startup, TimeProvider? clock = null)
+    /// <param name="simulated">Whether the views say "Simulated amp"; unless told, they do for the amp in memory.</param>
+    public Shell(IAmp amp, SettingsStore store, IStartup startup, TimeProvider? clock = null, bool? simulated = null)
     {
         (_amp, _store, _startup) = (amp, store, startup);
         var settings = store.Current;
         amp.Limits = settings.Limits;
-        Amp = new AmpViewModel(amp, settings.Modes, simulated: amp is DemoAmp);
+        Amp = new AmpViewModel(amp, settings.Modes, simulated: simulated ?? amp is DemoAmp, clock);
         View = new ShellViewModel(Amp, clock) { IsWidgetShown = settings.WidgetShown, IsExpanded = settings.Expanded };
         View.PropertyChanged += OnViewChanged;
         View.SettingsRequested += OpenSettings;
@@ -249,10 +250,13 @@ public sealed class Shell
         Tell(new Notice(NoticeKind.Info, "Still running", "Click the tray icon for the panel. Right-click it for the menu, where Quit is."));
     }
 
-    /// <summary>A notice is shown in the view that is open. Where none can show it, it gets a note of its own.</summary>
+    /// <summary>
+    /// A notice is shown in the view that is open. Where none can show it, it gets a note of its
+    /// own. That an output came on turned down, the pill can say itself, in place of its bar.
+    /// </summary>
     private void OnNoticed(Notice notice)
     {
-        if (View.IsPanelOpen || (View.IsWidgetShown && View.IsExpanded)) return;
+        if (View.IsPanelOpen || (View.IsWidgetShown && (View.IsExpanded || notice.TurnedDownFrom is not null))) return;
         Tell(notice);
     }
 

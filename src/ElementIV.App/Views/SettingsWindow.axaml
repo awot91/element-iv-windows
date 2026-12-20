@@ -8,19 +8,19 @@
         Width="440" SizeToContent="Height" CanResize="False" Background="{StaticResource Card}" WindowStartupLocation="CenterScreen">
   <Window.Resources>
     <DataTemplate x:Key="Limit" x:DataType="vm:LimitRow">
-      <Border Background="{StaticResource Well}" CornerRadius="8" Padding="12,10" Margin="0,0,0,6">
+      <Border Background="{StaticResource Well}" CornerRadius="12" Padding="12,10" Margin="0,0,0,6">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
           <StackPanel Spacing="2" VerticalAlignment="Center">
             <TextBlock Text="{Binding Label}" FontSize="13" />
             <TextBlock Classes="small" Text="{Binding Help}" TextWrapping="Wrap" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <RepeatButton Theme="{StaticResource QuietButton}" Width="30" Height="30" CornerRadius="6" Command="{Binding Down}"
+            <RepeatButton Theme="{StaticResource QuietButton}" Width="30" Height="30" CornerRadius="15" Command="{Binding Down}"
                           AutomationProperties.Name="Lower">
               <c:StrokeIcon Data="{StaticResource Icon.Minus}" Size="14" />
             </RepeatButton>
-            <TextBlock Text="{Binding Value}" Width="74" TextAlignment="Center" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <RepeatButton Theme="{StaticResource QuietButton}" Width="30" Height="30" CornerRadius="6" Command="{Binding Up}"
+            <TextBlock Text="{Binding Value}" Width="74" TextAlignment="Center" FontFamily="{StaticResource NumberFont}" FontSize="14" FontWeight="SemiBold" FontFeatures="+tnum" VerticalAlignment="Center" />
+            <RepeatButton Theme="{StaticResource QuietButton}" Width="30" Height="30" CornerRadius="15" Command="{Binding Up}"
                           AutomationProperties.Name="Raise">
               <c:StrokeIcon Data="{StaticResource Icon.Plus}" Size="14" />
             </RepeatButton>
@@ -31,18 +31,18 @@
 
     <!-- One of the user's modes: what it looks like, what it sets, and the buttons to change it and to move it. -->
     <DataTemplate x:Key="ModeLine" x:DataType="vm:ModeRow">
-      <Border Background="{StaticResource Well}" CornerRadius="8" Padding="12,10,10,10" Margin="0,0,0,6">
+      <Border Background="{StaticResource Well}" CornerRadius="12" Padding="12,10,10,10" Margin="0,0,0,6">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-          <Border Width="40" Height="40" CornerRadius="8" Background="{StaticResource Raised}" VerticalAlignment="Center">
+          <Border Width="40" Height="40" CornerRadius="10" Background="{StaticResource Tile}" VerticalAlignment="Center">
             <c:StrokeIcon Data="{Binding Icon}" Size="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>
           <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
             <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasTitle}" />
-            <TextBlock Text="No title" FontSize="13" Foreground="{StaticResource InkDim}" IsVisible="{Binding !HasTitle}" />
+            <TextBlock Text="No title" FontSize="13" Foreground="{StaticResource Ink2}" IsVisible="{Binding !HasTitle}" />
             <TextBlock Classes="small" Text="{Binding Summary}" TextWrapping="Wrap" />
           </StackPanel>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-            <Button Theme="{StaticResource QuietButton}" Height="32" Padding="12,0" CornerRadius="6" Command="{Binding Edit}" Content="Edit"
+            <Button Theme="{StaticResource QuietButton}" Height="30" Padding="12,0" CornerRadius="15" Command="{Binding Edit}" Content="Edit"
                     AutomationProperties.Name="{Binding EditName}" />
             <Button Theme="{StaticResource IconButton}" Width="28" Height="32" Command="{Binding MoveUp}" IsEnabled="{Binding CanMoveUp}"
                     AutomationProperties.Name="{Binding MoveUpName}">
@@ -83,7 +83,7 @@
         <TextBlock Text="Modes" FontSize="14" FontWeight="SemiBold" />
       </StackPanel>
 
-      <Border Background="{StaticResource Well}" CornerRadius="8" Padding="14" IsVisible="{Binding HasNoModes}">
+      <Border Background="{StaticResource Well}" CornerRadius="12" Padding="14" IsVisible="{Binding HasNoModes}">
         <StackPanel Spacing="12">
           <StackPanel Spacing="3">
             <TextBlock Text="No modes yet" FontSize="13" FontWeight="SemiBold" />
@@ -112,41 +112,43 @@
       </StackPanel>
     </StackPanel>
 
-    <Border Background="{StaticResource Well}" CornerRadius="8" Padding="12,10" IsVisible="{Binding CanStartWithWindows}">
+    <Border Background="{StaticResource Well}" CornerRadius="12" Padding="12,10" IsVisible="{Binding CanStartWithWindows}">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <StackPanel Spacing="2" VerticalAlignment="Center">
           <TextBlock Text="Start with Windows" FontSize="13" />
           <TextBlock Classes="small" Text="It starts the way you left it: widget or tray only." TextWrapping="Wrap" />
         </StackPanel>
-        <c:StateButton Grid.Column="1" Theme="{StaticResource Chip}" Classes="raised" Width="64" Height="30" IsOn="{Binding StartsWithWindows}"
+        <c:StateButton Grid.Column="1" Theme="{StaticResource Chip}" Width="64" Height="30" IsOn="{Binding StartsWithWindows}"
                        Command="{Binding ToggleStartup}" Content="{Binding StartupCaption}" AutomationProperties.Name="Start with Windows" />
       </Grid>
     </Border>
 
-    <Border Background="{StaticResource Well}" CornerRadius="8" Padding="12,10">
+    <Border Background="{StaticResource Well}" CornerRadius="12" Padding="12,10">
       <StackPanel Spacing="8">
         <StackPanel Spacing="2">
           <TextBlock Text="Sync display" FontSize="13" />
           <TextBlock Classes="small" TextWrapping="Wrap"
                      Text="Reads the amp every few seconds while the widget or the panel is on screen, so a change made on the amp shows up by itself. JDS Labs Core cannot connect while it is on." />
         </StackPanel>
-        <UniformGrid Columns="4" ColumnSpacing="4">
-          <c:StateButton Theme="{StaticResource Segment}" Classes="plain" IsOn="{Binding IsSyncOff}" Command="{Binding SyncOff}" Content="Off" AutomationProperties.Name="Sync display off" />
-          <c:StateButton Theme="{StaticResource Segment}" Classes="plain" IsOn="{Binding IsSync2}" Command="{Binding Sync2}" Content="2 s" AutomationProperties.Name="Sync display every 2 seconds" />
-          <c:StateButton Theme="{StaticResource Segment}" Classes="plain" IsOn="{Binding IsSync5}" Command="{Binding Sync5}" Content="5 s" AutomationProperties.Name="Sync display every 5 seconds" />
-          <c:StateButton Theme="{StaticResource Segment}" Classes="plain" IsOn="{Binding IsSync10}" Command="{Binding Sync10}" Content="10 s" AutomationProperties.Name="Sync display every 10 seconds" />
-        </UniformGrid>
+        <Border Background="{StaticResource Card}" CornerRadius="10" Padding="3">
+          <UniformGrid Columns="4" ColumnSpacing="2">
+            <c:StateButton Theme="{StaticResource Segment}" Classes="small" IsOn="{Binding IsSyncOff}" Command="{Binding SyncOff}" Content="Off" AutomationProperties.Name="Sync display off" />
+            <c:StateButton Theme="{StaticResource Segment}" Classes="small" IsOn="{Binding IsSync2}" Command="{Binding Sync2}" Content="2 s" AutomationProperties.Name="Sync display every 2 seconds" />
+            <c:StateButton Theme="{StaticResource Segment}" Classes="small" IsOn="{Binding IsSync5}" Command="{Binding Sync5}" Content="5 s" AutomationProperties.Name="Sync display every 5 seconds" />
+            <c:StateButton Theme="{StaticResource Segment}" Classes="small" IsOn="{Binding IsSync10}" Command="{Binding Sync10}" Content="10 s" AutomationProperties.Name="Sync display every 10 seconds" />
+          </UniformGrid>
+        </Border>
       </StackPanel>
     </Border>
 
     <StackPanel Spacing="8" IsVisible="{Binding IsSimulated}">
       <TextBlock Text="Preview" FontSize="14" FontWeight="SemiBold" />
       <TextBlock Classes="hint" Text="The app was started on a simulated amp, not your Element IV. Pick what the simulated amp does, to see how the app shows it." />
-      <Border Background="{StaticResource Well}" CornerRadius="8" Padding="4">
-        <UniformGrid Columns="3" ColumnSpacing="4">
-          <c:StateButton Theme="{StaticResource Segment}" Classes="plain" IsOn="{Binding IsConnected}" Command="{Binding PretendConnected}" Content="Connected" />
-          <c:StateButton Theme="{StaticResource Segment}" Classes="plain" IsOn="{Binding IsNotFound}" Command="{Binding PretendNotFound}" Content="Not found" />
-          <c:StateButton Theme="{StaticResource Segment}" Classes="plain" IsOn="{Binding IsBusy}" Command="{Binding PretendBusy}" Content="In use" />
+      <Border Background="{StaticResource Well}" CornerRadius="12" Padding="3">
+        <UniformGrid Columns="3" ColumnSpacing="2">
+          <c:StateButton Theme="{StaticResource Segment}" Classes="small" IsOn="{Binding IsConnected}" Command="{Binding PretendConnected}" Content="Connected" />
+          <c:StateButton Theme="{StaticResource Segment}" Classes="small" IsOn="{Binding IsNotFound}" Command="{Binding PretendNotFound}" Content="Not found" />
+          <c:StateButton Theme="{StaticResource Segment}" Classes="small" IsOn="{Binding IsBusy}" Command="{Binding PretendBusy}" Content="In use" />
         </UniformGrid>
       </Border>
     </StackPanel>

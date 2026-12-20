@@ -5,7 +5,7 @@
         x:Class="ElementIV.App.Views.PanelWindow"
         x:DataType="vm:ShellViewModel"
         Title="Element IV" Icon="/Assets/app.ico"
-        Width="412" SizeToContent="Height" CanResize="False" ShowInTaskbar="False" Topmost="True"
+        Width="392" SizeToContent="Height" CanResize="False" ShowInTaskbar="False" Topmost="True"
         WindowDecorations="None" Background="Transparent" TransparencyLevelHint="Transparent" TransparencyBackgroundFallback="{StaticResource Backdrop}" WindowStartupLocation="Manual">
   <!-- The margin is where the shadow falls. -->
   <v:PanelView Margin="16" />

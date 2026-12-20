@@ -60,6 +60,7 @@ public sealed class ElementAmp : IAmp
 
     private Task _tail = Task.CompletedTask; // the end of the queue
     private long _operatedAt, _operationFailedAt = long.MinValue / 2, _answers;
+    private DateTimeOffset? _answeredAt; // for "updated a minute ago": a clock that people read
     private int _attempt, _retryRound, _refreshRound, _followRound;
     private TimeSpan? _follow; // Sync display: how often the amp is read while somebody looks at the app
     private TimeSpan _refreshMaxAge = TimeSpan.MaxValue;
@@ -82,6 +83,7 @@ public sealed class ElementAmp : IAmp
         _device = new ElementDevice(driver, _loop, _timings.Device, _log);
         _device.Answered += OnAnswered;
         _device.Disconnected += OnDisconnected;
+        _device.OpenChanged += () => _loop.Post(Publish); // "connected" or "updated just now"
     }
 
     public AmpState State => _state;
@@ -162,6 +164,7 @@ public sealed class ElementAmp : IAmp
         // While the level is known for certain, turning past the end is not saved up either: the first turn back has to be heard.
         if (_volume[Live] is { } level && Now - _turnAt < _timings.Fresh.TotalMilliseconds)
             _wantDelta = Volume.Preview(level, _wantDelta, _limits.CeilingOf(ToOutput(Live))) - level;
+        Publish(); // where it is heading
         return Drive();
     });
 
@@ -170,6 +173,7 @@ public sealed class ElementAmp : IAmp
         if (_error is not null || !double.IsFinite(targetDb)) return Task.CompletedTask;
         _wantDelta = 0;
         _wantTarget = Math.Max(Volume.MinDb, Volume.RoundHalf(targetDb));
+        Publish();
         return Drive();
     });
 
@@ -177,6 +181,7 @@ public sealed class ElementAmp : IAmp
     {
         if (_wantTarget is { } target && (_volume[Live] is not { } level || target > level)) _wantTarget = null; // on its way down it may finish
         if (_wantDelta > 0) _wantDelta = 0;
+        Publish();
         return Task.CompletedTask;
     });
 
@@ -199,12 +204,13 @@ public sealed class ElementAmp : IAmp
     public Task Select(Output output)
     {
         var to = ToName(output);
+        var cap = _limits.StartOf(output);
         double? lowered = null;
         return Change("Output", _ => Tree.OutputMode, target: (_, _) => to,
-            before: async (_, _, _) => lowered = await LowerBeforeSwitch(to, _limits.StartOf(output)),
+            before: async (_, _, _) => lowered = await LowerBeforeSwitch(to, cap),
             after: () =>
             {
-                if (lowered is { } cap) Tell($"Switched to {Name(to)}", $"Their volume was lowered to {Volume.Format(cap)} dB before the switch.");
+                if (lowered is { } from && cap is { } now) Noticed?.Invoke(Notice.TurnedDown(output, from, now));
             });
     }
 
@@ -304,7 +310,7 @@ public sealed class ElementAmp : IAmp
         if (target is { } goal && _volume[to] != goal) await MoveVolume(to, goal, ceiling);
         if (mode.ProfileId is not null) await ReadProfiles();
         var after = Snapshot(await ReadTree());
-        if (target is null && lowered is { } quiet) Tell($"Switched to {Name(to)}", $"Their volume was lowered to {Volume.Format(quiet)} dB before the switch.");
+        if (target is null && lowered is { } loudBefore && cap is { } quiet) Noticed?.Invoke(Notice.TurnedDown(ToOutput(to), loudBefore, quiet));
         return home.With(before, after, mode);
     }
 
@@ -598,8 +604,8 @@ public sealed class ElementAmp : IAmp
 
     /// <summary>
     /// Turns an output that is not live yet down to <paramref name="cap"/> if it is above it, so
-    /// that nothing is heard at the old level. Resolves with the cap when it had to. Throws when
-    /// that does not work; then nothing may be switched.
+    /// that nothing is heard at the old level. Resolves with the level it was at, when it had to
+    /// lower it. Throws when that does not work; then nothing may be switched.
     /// </summary>
     private async Task<double?> LowerBeforeSwitch(string output, double? cap, double? known = null)
     {
@@ -609,13 +615,14 @@ public sealed class ElementAmp : IAmp
         _log($"{Name(output)} are at {Volume.Format(level)} dB; lowering to {Volume.Format(limit)} dB before switching");
         var now = await MoveVolume(output, limit, limit);
         if (now > limit + 0.25) throw new DeviceException($"Could not lower the {Name(output)} to {Volume.Format(limit)} dB (still {Volume.Format(now)} dB), so nothing was switched.", Fault.Refused);
-        return limit;
+        return level;
     }
 
     private void EndRise()
     {
         _wantTarget = null;
         if (_wantDelta > 0) _wantDelta = 0;
+        Publish();
     }
 
     private bool HasTurn => _wantTarget is not null || Math.Abs(_wantDelta) >= 0.5;
@@ -636,6 +643,7 @@ public sealed class ElementAmp : IAmp
         finally
         {
             (_driving, _wantDelta, _wantTarget, _turnOutput) = (false, 0, null, null);
+            Publish(); // nothing is rising any more
         }
     }
 
@@ -668,6 +676,7 @@ public sealed class ElementAmp : IAmp
         }
         var applied = await StepVolume(output, delta);
         if (_wantTarget is null) _wantDelta = Math.Sign(_wantDelta) == Math.Sign(delta) ? _wantDelta - applied : _wantDelta;
+        Publish(); // the level has been shown already; where it is heading is less far now
         _turnAt = Now;
         if (applied != 0) _misses = 0;
         else if (++_misses > 2) throw new DeviceException("The amp does not react to volume commands.", Fault.Refused);
@@ -738,6 +747,7 @@ public sealed class ElementAmp : IAmp
         {
             await Exclusive(() => ReadTree(maxAge));
             await Exclusive(() => ReadVolume(Live, maxAge)); // the settings say which output is live, so this is asked only now
+            await Exclusive(() => ReadVolume(Other(Live), maxAge)); // shown beside the switch to that output
             await Exclusive(() => ReadProfiles(maxAge));
         }
         catch (DeviceException problem)
@@ -770,6 +780,7 @@ public sealed class ElementAmp : IAmp
     private void OnAnswered()
     {
         _answers++;
+        _answeredAt = DateTimeOffset.UtcNow;
         if (_error is null) return;
         _log("the Element IV answers again");
         (_error, _attempt) = (null, 0);
@@ -896,6 +907,9 @@ public sealed class ElementAmp : IAmp
             Filter = Tree.Text(_tree, Tree.DacFilter) switch { "SLOW ROLLOFF" => DacFilter.Slow, "MIN PHASE" => DacFilter.MinimumPhase, _ => DacFilter.Fast },
             Profiles = profiles.SequenceEqual(_state.Profiles) ? _state.Profiles : profiles,
             ActiveProfile = ActiveProfile(live),
+            RisingTo = Heading(live),
+            PortOpen = _device.Connected,
+            ReadAt = _device.Connected ? null : _answeredAt,
         };
         next = next with { BackFrom = _memory.Home is { } home && home.IsAlive(next, _limits) ? home.Via : null };
         if (next == _state) return;
@@ -903,7 +917,18 @@ public sealed class ElementAmp : IAmp
         Changed?.Invoke(next);
     }
 
-    private void Tell(string title, string text) => Noticed?.Invoke(new Notice(NoticeKind.Info, title, text));
+    /// <summary>
+    /// Where the level of <paramref name="output"/> is going while turns upward are applied a step
+    /// at a time: the level asked for, or where the turns add up to, no higher than the ceiling.
+    /// Null when nothing is rising.
+    /// </summary>
+    private double? Heading(string output)
+    {
+        if (_volume[output] is not { } level || (_turnOutput is { } turning && turning != output)) return null;
+        var ceiling = _limits.CeilingOf(ToOutput(output));
+        var goal = _wantTarget is { } target ? Math.Min(target, ceiling) : _wantDelta > 0 ? Volume.Preview(level, _wantDelta, ceiling) : level;
+        return goal > level + 0.25 ? goal : null;
+    }
 
     private static bool IsMuteOffset(double? offset) => offset <= Volume.MuteOffsetDb + 0.25;
 
@@ -912,4 +937,6 @@ public sealed class ElementAmp : IAmp
     private static Output ToOutput(string name) => name == Rca ? Output.Speakers : Output.Headphones;
 
     private static string Name(string output) => output == Rca ? "speakers" : "headphones";
+
+    private static string Other(string output) => output == Rca ? Headphone : Rca;
 }

@@ -1,19 +1,9 @@
 using Avalonia.Controls;
-using ElementIV.App.ViewModels;
 
 namespace ElementIV.App.Views;
 
+/// <summary>The panel's own part is its header; the rest is <see cref="AmpCard"/>, which also does the wheel.</summary>
 public partial class PanelView : UserControl
 {
-    public PanelView()
-    {
-        InitializeComponent();
-        // The wheel turns the volume while the pointer is on the volume block, and only there.
-        VolumeBlock.PointerWheelChanged += (_, e) =>
-        {
-            if (DataContext is not ShellViewModel shell) return;
-            shell.Amp.Wheel(e.Delta.Y);
-            e.Handled = true;
-        };
-    }
+    public PanelView() => InitializeComponent();
 }

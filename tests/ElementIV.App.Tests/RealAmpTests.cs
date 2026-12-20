@@ -106,11 +106,11 @@ public class RealAmpTests
         rig.Shell.View.TrayClicked();
         var panel = rig.Shell.Panel!;
         panel.Click(Labelled(panel, "Headphones"));
-        await Until(() => rig.Shell.Amp.IsHeadphones && rig.Shell.Amp.HasNotice);
+        await Until(() => rig.Shell.Amp.IsHeadphones && rig.Shell.Amp.Note is not null);
         var theSwitch = rig.Sim.Since(0).Single(entry => entry.Action == "Update" && Tree.Text(entry.Command["Configuration"], Tree.OutputMode) == Headphone);
         Assert.Equal(-40, theSwitch.Headphone);
         Assert.Equal("−40.0", rig.Shell.Amp.Level);
-        Assert.Equal("Switched to headphones", rig.Shell.Amp.Notice!.Title);
+        Assert.Equal("turned down from −20.0", rig.Shell.Amp.Note); // said under the level
         Assert.True(Labelled(panel, "Headphones").IsOn); // lit now that the amp has said so
         Assert.Equal(["DCA E3 Harman", "Aune AR9000"], rig.Shell.Amp.Profiles.Select(profile => profile.Name)); // and the headphones' own profiles
     }
@@ -123,7 +123,7 @@ public class RealAmpTests
         await rig.Connect();
         rig.Shell.View.TrayClicked();
         var panel = rig.Shell.Panel!;
-        panel.MouseWheel(panel.PointOn(panel.Named<Border>("VolumeBlock")), new Vector(0, -2));
+        panel.MouseWheel(panel.PointOn(panel.Named<Panel>("Dial")), new Vector(0, -2));
         await Until(() => rig.Sim.Volume[Rca] == -32 && rig.Shell.Amp.Level == "−32.0");
 
         panel.Click(panel.Called("Mute"));
@@ -246,18 +246,15 @@ public class RealAmpTests
     }
 
     [AvaloniaFact]
-    public async Task An_amp_that_is_off_shows_as_that_and_look_again_finds_it_when_it_is_on()
+    public async Task An_amp_that_is_off_shows_as_that_and_opening_the_panel_looks_for_it_again()
     {
         await using var rig = new RealRig();
         rig.Sim.Unplug();
         rig.Amp.Start();
         await Until(() => rig.Shell.Amp.IsNotFound);
-        rig.Shell.View.TrayClicked();
-        var panel = rig.Shell.Panel!;
-        Rig.Settle();
-        var lookAgain = panel.GetVisualDescendants().OfType<Button>().First(button => button.IsEffectivelyVisible && button.GetVisualDescendants().OfType<TextBlock>().Any(block => block.Text == "Look again"));
+        Assert.Equal(("Not found", "switched on and plugged in?"), (rig.Shell.Amp.Status, rig.Shell.Amp.Note)); // never read: what to do
         rig.Sim.Plug();
-        panel.Click(lookAgain);
+        rig.Shell.View.TrayClicked(); // the user turns to the app: it looks at once, without waiting for its next round
         await Until(() => rig.Shell.Amp.IsConnected && rig.Shell.Amp.Level == "−30.0");
     }
 

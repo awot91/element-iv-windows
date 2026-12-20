@@ -187,6 +187,77 @@ public sealed class ElementAmpTests : IAsyncDisposable
         Assert.InRange(_sim.Volume[Rca], after + 2, after + 8); // nowhere near the 0 dB it was heading for
     }
 
+    [Fact]
+    public async Task While_the_level_rises_the_state_says_where_it_is_heading_until_it_gets_there_or_is_let_go()
+    {
+        var slow = Fast with { Device = Fast.Device with { CommandSpacing = TimeSpan.FromMilliseconds(40) } };
+        var amp = await Connected(slow);
+        var seen = Watch(amp);
+        Assert.Null(amp.State.RisingTo);
+        await amp.MoveTo(-20);
+        Assert.Contains(seen.ToList(), state => state.RisingTo == -20 && state.VolumeDb < -20); // on its way
+        Assert.Equal((-20.0, (double?)null), (amp.State.VolumeDb!.Value, amp.State.RisingTo)); // and there
+
+        var rise = amp.MoveTo(0);
+        await Until(() => amp.State.VolumeDb >= -16);
+        Assert.Equal(0, amp.State.RisingTo);
+        await amp.Hold(); // the pointer lets go
+        await rise;
+        Assert.Null(amp.State.RisingTo);
+        await amp.MoveTo(-40); // down is at once: nothing to show on the way
+        Assert.DoesNotContain(seen.ToList(), state => state.RisingTo is { } heading && heading < state.VolumeDb);
+    }
+
+    [Fact]
+    public async Task Turns_upward_say_where_they_are_heading_and_that_is_no_higher_than_the_ceiling()
+    {
+        var slow = Fast with { Device = Fast.Device with { CommandSpacing = TimeSpan.FromMilliseconds(40) } };
+        var amp = await Connected(slow, limits: new Limits { SpeakersCeilingDb = -27 });
+        var seen = Watch(amp);
+        await amp.Nudge(5); // from −30: 2 dB, then the last one to the ceiling
+        await Until(() => amp.State.VolumeDb == -27 && amp.State.RisingTo is null);
+        Assert.Contains(seen.ToList(), state => state.RisingTo == -27 && state.VolumeDb == -28);
+        Assert.DoesNotContain(seen.ToList(), state => state.RisingTo > -27);
+    }
+
+    [Fact]
+    public async Task A_reading_includes_the_level_of_the_output_that_is_not_live()
+    {
+        _sim.Volume[Headphone] = -33;
+        var amp = await Connected();
+        await Until(() => amp.State.HeadphonesDb is not null);
+        Assert.Equal((Output.Speakers, -30.0, -33.0), (amp.State.Output, amp.State.SpeakersDb!.Value, amp.State.HeadphonesDb!.Value));
+        _sim.TurnKnobTo(-35.5, Headphone); // in JDS Labs Core, say
+        await Pause();
+        await amp.Refresh();
+        await Until(() => amp.State.HeadphonesDb == -35.5);
+    }
+
+    [Fact]
+    public async Task The_state_says_while_the_port_is_open_and_once_it_is_given_back_when_the_amp_last_answered()
+    {
+        var before = DateTimeOffset.UtcNow;
+        var amp = await Connected(Fast with { Device = Fast.Device with { IdleClose = TimeSpan.FromMilliseconds(100) } });
+        var seen = Watch(amp);
+        await Until(() => !amp.State.PortOpen); // given back after a moment of quiet
+        var closed = amp.State.ReadAt;
+        Assert.NotNull(closed);
+        Assert.InRange(closed.Value, before, DateTimeOffset.UtcNow);
+
+        await amp.SetLoudness(true); // talking to it again
+        Assert.Contains(seen.ToList(), state => state is { PortOpen: true, ReadAt: null });
+        await Until(() => !amp.State.PortOpen);
+        Assert.True(amp.State.ReadAt > closed); // the newest answer
+    }
+
+    /// <summary>Every state the amp publishes from now on.</summary>
+    private static IReadOnlyCollection<AmpState> Watch(IAmp amp)
+    {
+        var seen = new System.Collections.Concurrent.ConcurrentQueue<AmpState>();
+        amp.Changed += seen.Enqueue;
+        return seen;
+    }
+
     // ---- Switching outputs
 
     [Fact]
@@ -199,7 +270,8 @@ public sealed class ElementAmpTests : IAsyncDisposable
         Assert.Equal(-40, theSwitch.Headphone); // at the moment they went live
         Assert.Equal((Output.Headphones, -40.0), (amp.State.Output, amp.State.VolumeDb));
         var notice = Assert.Single(_told);
-        Assert.Equal(("Switched to headphones", "Their volume was lowered to −40.0 dB before the switch."), (notice.Title, notice.Text));
+        Assert.Equal(("Switched to headphones", "Their volume was lowered from −20.0 to −40.0 dB before the switch."), (notice.Title, notice.Text));
+        Assert.Equal(-20, notice.TurnedDownFrom); // what the widget says in a few words
     }
 
     [Fact]

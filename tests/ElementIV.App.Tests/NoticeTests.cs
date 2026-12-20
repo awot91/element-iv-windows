@@ -13,15 +13,22 @@ public class NoticeTests
         Rig.Settle();
     }
 
+    /// <summary>A mode whose EQ profile was deleted in JDS Labs' app: the amp says no.</summary>
+    private static void Refuse(Rig rig)
+    {
+        rig.Amp.Run(new Mode { Name = "Gone", ProfileId = "9" });
+        Rig.Settle();
+    }
+
     [AvaloniaFact]
     public void With_only_the_pill_showing_the_note_appears_beside_it()
     {
         using var rig = new Rig(new Settings { WidgetX = 1400, WidgetY = 1100 });
         rig.Shell.Start();
-        LowerHeadphonesBeforeSwitch(rig);
+        Refuse(rig);
         var (note, pill) = (rig.Shell.Note!, rig.Shell.Widget!.Rect());
         Assert.True(note.IsVisible);
-        Assert.Equal("Switched to headphones", ((Notice)note.DataContext!).Title);
+        Assert.Equal("The amp said no", ((Notice)note.DataContext!).Title);
         Assert.Equal(pill.Y, note.Rect().Bottom); // above a pill that sits low on the screen
         Assert.Equal(pill.Right, note.Rect().Right);
     }
@@ -31,10 +38,20 @@ public class NoticeTests
     {
         using var rig = new Rig(new Settings { WidgetX = 60, WidgetY = 40 });
         rig.Shell.Start();
-        LowerHeadphonesBeforeSwitch(rig);
+        Refuse(rig);
         var pill = rig.Shell.Widget!.Rect();
         Assert.Equal(pill.Bottom, rig.Shell.Note!.Rect().Y);
         Assert.Equal(pill.X, rig.Shell.Note!.Rect().X);
+    }
+
+    [AvaloniaFact]
+    public void That_headphones_came_on_turned_down_the_pill_says_itself_in_place_of_its_bar()
+    {
+        using var rig = new Rig();
+        rig.Shell.Start();
+        LowerHeadphonesBeforeSwitch(rig);
+        Assert.Null(rig.Shell.Note);
+        Assert.Equal("Lowered from −32.0", rig.Shell.Amp.PillNote);
     }
 
     [AvaloniaFact]
@@ -43,13 +60,16 @@ public class NoticeTests
         using var rig = new Rig();
         rig.Shell.Start();
         rig.Shell.View.ToggleExpanded.Execute(null);
+        Refuse(rig);
+        Assert.Null(rig.Shell.Note);
+        Assert.Equal("The amp said no", rig.Shell.Amp.Notice!.Title);
         LowerHeadphonesBeforeSwitch(rig);
         Assert.Null(rig.Shell.Note);
-        Assert.Equal("Switched to headphones", rig.Shell.Amp.Notice!.Title);
+        Assert.Equal("turned down from −32.0", rig.Shell.Amp.Note); // under the level
 
         rig.Shell.View.ToggleExpanded.Execute(null);
         rig.Shell.View.TrayClicked(); // the pill and the panel: the panel says it
-        LowerHeadphonesBeforeSwitch(rig);
+        Refuse(rig);
         Assert.Null(rig.Shell.Note);
     }
 
@@ -65,6 +85,7 @@ public class NoticeTests
         var note = rig.Shell.Note!;
         var screen = note.Screens.Primary!.WorkingArea;
         Assert.True(note.IsVisible);
+        Assert.Equal("Switched to headphones", ((Notice)note.DataContext!).Title); // with nothing else to say it, the whole of it
         Assert.Equal(screen.Bottom, note.Rect().Bottom);
         Assert.Equal(screen.Right, note.Rect().Right);
     }

@@ -15,7 +15,9 @@ a single line of `App.Compose`.
 ## One view model, two views
 
 The panel and the floating widget are two drawings of one `AmpViewModel`. Neither holds any state
-about the amp, so they cannot show different things. `ShellViewModel` holds the rules for which
+about the amp, so they cannot show different things. Since the redesign they even share their
+drawing: the card the widget opens into and the panel at the tray are one view, `AmpCard`, under
+two headers (collapse and hide in the widget, Float in the panel). `ShellViewModel` holds the rules for which
 view shows when (tray click, Float, ×, expand), and knows nothing about windows either: `Shell`
 makes the windows follow it. That is why the switching rules have tests that never open a window.
 
@@ -24,7 +26,10 @@ makes the windows follow it. That is why the switching rules have tests that nev
 A click does not light a button. It asks the amp, and the button lights when the amp's state says
 so (`StateButton.IsOn` is only ever set by a binding). A toggle button would light at the click
 and be wrong whenever the amp refused or was slow. The same goes for the level: the bar and the
-ring show the level the amp reported, with a small mark where the pointer asked it to go.
+dial show the level the amp reported. Where it is going is shown apart from that: the thumb is
+where the pointer asks the level to go, or where a rise is heading, and a dim arc runs from what
+is heard to there. The amp code says where a rise is heading in its state (`AmpState.RisingTo`),
+because a rise from the wheel or + is paced there, out of the views' sight.
 
 ## The safety rules live under the interface
 
@@ -119,13 +124,24 @@ Labs Core cannot connect meanwhile, the same trade the Stream Deck plugin's Sync
   screen. From the tray alone nobody would see what was read.
 - While it follows, the port stays open between reads (`ElementDevice.Hold`), instead of being
   opened again every few seconds. Stopping lets the usual wait run, and the port is given back.
-- A round reads the settings, the live output's level and the EQ profiles, unless they were read
-  within half the interval: what was read for the user a moment ago is not read twice.
+- A round reads the settings, both outputs' levels and the EQ profiles, unless they were read
+  within half the interval: what was read for the user a moment ago is not read twice. The other
+  output's level is shown beside its switch, so it is read with every reading, not only before a
+  switch.
 - A round waits its turn in the one queue, so it never comes between the commands of a press.
 - While the amp cannot be reached, following adds nothing: looking for it again keeps its own
   pace (looking at the list of ports, for an amp that is unplugged). Once it is back, the reads go
   on.
 - The interval is 2, 5 or 10 seconds in the app; a settings file cannot make it shorter than 2.
+
+### "Connected" and "Updated 4 min ago"
+
+The header says which of the two the views show: a reading taken just now, or one with an age.
+The state has whether the port is open (`AmpState.PortOpen`) and, while it is closed, when the amp
+last answered (`AmpState.ReadAt`). The time is left out while the port is open, where it would
+change at every answer and every one of them would be a new state for the views to draw. While
+the amp cannot be reached, the views keep showing that last reading, greyed, with its age under
+the level: what the amp was set to is still worth seeing, and the controls take no clicks.
 
 ## A volume step runs exactly once
 
@@ -357,12 +373,37 @@ cut out of that picture and put on white, because the dark picture all but disap
 a dark taskbar. Both pictures are in `packaging/icons`; the `.ico` files are those pictures scaled
 to each size Windows draws them at.
 
+## The look
+
+The look follows a design that was drawn for the app first and approved before any of it was
+built, state by state: the pill and the card listening, rising, muted, out of reach, with a
+ceiling, with ten modes, with the EQ list open. `ScreenTests` puts the app into each of those
+states and draws it, so it can be laid beside the design.
+
+- Near-black surfaces, warm white for what is written, the amber of the amp's own ring for what is
+  lit, and green or amber for the dot in the header. The colours are in `Styles/Theme.axaml`.
+- Barlow for words and its semi-condensed cut for numbers, with figures of equal width so a level
+  does not shift as it changes. Both come with the app (`Assets/Fonts`, under the SIL Open Font
+  License), so it looks the same on every PC.
+- The dial (`Controls/Dial.cs`) is drawn for one size, 328 by 212, the card's width: a scale from
+  −80 to 0 dB, the track up to the ceiling and dots past it, a stop across the ring at the ceiling,
+  and the numbers of the scale, those near the ceiling making way for its own. The pill's bar
+  (`Controls/LevelSlider.cs`) has the same parts in a line.
+- Out of reach, the dial stands back by its colours, each as it would look at 60 % on the card,
+  rather than by drawing at 60 %: drawn see-through, the parts that lie on top of one another
+  would show through each other.
+- That headphones came on turned down is said where the level is ("turned down from −28.0"),
+  and in the pill for a few seconds in place of the bar, rather than in a notice of its own. Other
+  notices (a command refused) still get a block at the bottom of the card, or a note beside the
+  pill.
+
 ## Light
 
 Self-contained and trimmed: the publish folder carries only the parts of .NET and Avalonia the
 app uses. The windows are made when first needed. Nothing polls unless Sync display is on: the
 views change when the amp code says its state changed, and the amp is asked only when somebody
-uses the app. The code has
+uses the app. One timer runs, every 20 seconds, to turn "Updated just now" into "Updated 1 min
+ago"; it does not touch the amp. The code has
 no reflection in it, so it can also be compiled ahead of time, which starts faster and holds less
 memory; that build has to be made on Windows.
 
@@ -384,7 +425,7 @@ memory; that build has to be made on Windows.
   was the one control that did not work: a click on a profile closed the list first, which took
   the row out of the window in the middle of its own click, and nothing was picked
   (`Pickers.CloseAfterClick` is the repair).
-- The tests were checked by breaking the code on purpose, in 191 places so far, and confirming
+- The tests were checked by breaking the code on purpose, in 221 places so far, and confirming
   that each break makes a test fail.
 
 What these tests cannot see:

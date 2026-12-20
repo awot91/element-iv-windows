@@ -523,7 +523,7 @@ public class ModeEditorTests
         var panel = rig.Shell.Panel!;
         var titled = panel.Called("Game").GetVisualDescendants().OfType<StrokeIcon>().Single(icon => icon.IsEffectivelyVisible);
         var untitled = panel.Called("Music").GetVisualDescendants().OfType<StrokeIcon>().Single(icon => icon.IsEffectivelyVisible);
-        Assert.Equal((20, 28), (titled.Size, untitled.Size));
+        Assert.Equal((18, 24), (titled.Size, untitled.Size));
         Assert.DoesNotContain(panel.Called("Music").GetVisualDescendants().OfType<TextBlock>(), text => text.IsEffectivelyVisible);
         Shots.Save(panel, "panel-own-modes");
 

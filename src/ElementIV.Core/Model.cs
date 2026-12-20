@@ -52,6 +52,22 @@ public sealed record AmpState
 
     public bool CanGoBack => BackFrom is not null;
 
+    /// <summary>
+    /// Where the level of the output that is live is going while it rises. Up goes a step at a
+    /// time, at a pace that leaves time to let go (<see cref="IAmp.MoveTo"/>); this is where those
+    /// steps are heading. Null: nothing is rising.
+    /// </summary>
+    public double? RisingTo { get; init; }
+
+    /// <summary>The app is talking to the amp right now: its port is open. It is given back after a moment of quiet, unless Sync display keeps it.</summary>
+    public bool PortOpen { get; init; }
+
+    /// <summary>
+    /// When the amp last answered, while its port is closed: what is shown is how the amp was
+    /// then. Null while the port is open, when it answers all the time, and before it ever has.
+    /// </summary>
+    public DateTimeOffset? ReadAt { get; init; }
+
     /// <summary>The level of the output that is live.</summary>
     public double? VolumeDb => LevelOf(Output);
 
@@ -148,4 +164,15 @@ public enum NoticeKind { Info, Failure }
 public sealed record Notice(NoticeKind Kind, string Title, string Text)
 {
     public bool IsFailure => Kind == NoticeKind.Failure;
+
+    /// <summary>
+    /// The level an output was at before it was turned down to come on safely, when that is what
+    /// this tells. The widget says it in a few words where the level is shown.
+    /// </summary>
+    public double? TurnedDownFrom { get; init; }
+
+    /// <summary>What an output being turned down before it went live is told as.</summary>
+    public static Notice TurnedDown(Output output, double from, double to) =>
+        new(NoticeKind.Info, $"Switched to {(output == Output.Speakers ? "speakers" : "headphones")}",
+            $"Their volume was lowered from {Volume.Format(from)} to {Volume.Format(to)} dB before the switch.") { TurnedDownFrom = from };
 }

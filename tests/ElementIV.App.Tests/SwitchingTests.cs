@@ -73,9 +73,10 @@ public class SwitchingTests
         var screen = panel.Screens.Primary!.WorkingArea;
         Assert.Equal(new PixelPoint(screen.Right, screen.Bottom), panel.Rect().BottomRight);
 
-        rig.Amp.Pretend(Link.NotFound); // much less to show: it gets shorter, and stays in its corner
+        var tall = panel.Rect().Height;
+        while (rig.Shell.Modes.Count > 0) rig.Shell.RemoveMode(0); // a row less to show: it gets shorter, and stays in its corner
         Rig.Settle();
-        Assert.True(panel.Rect().Height < 400);
+        Assert.True(panel.Rect().Height < tall);
         Assert.Equal(new PixelPoint(screen.Right, screen.Bottom), panel.Rect().BottomRight);
     }
 

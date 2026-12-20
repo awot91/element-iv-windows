@@ -195,7 +195,7 @@ public class SettingsTests : IDisposable
         for (var i = 0; i < 10; i++) ceiling.Down.Execute(null);
         Assert.Equal("−10.0 dB", ceiling.Value);
         Assert.Equal(-10, rig.Amp.Limits.HeadphonesCeilingDb);
-        Assert.Equal("−10", rig.Shell.Amp.CeilingLabel);
+        Assert.Equal(-10, rig.Shell.Amp.CeilingDb);
 
         for (var i = 0; i < 40; i++) start.Up.Execute(null);
         Assert.Equal("0.0 dB", start.Value);

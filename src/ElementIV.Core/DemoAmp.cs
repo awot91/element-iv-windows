@@ -12,7 +12,24 @@ public sealed class DemoAmp : IAmp
 
     /// <summary>How far one step of <see cref="MoveTo"/> raises the level, and how long it waits before the next.</summary>
     public double RiseStepDb { get; init; } = 1;
-    public TimeSpan RisePause { get; init; } = TimeSpan.FromMilliseconds(100);
+    public TimeSpan RisePause { get; set; } = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>How long the port stays open after the last command, as the real one's does. Zero: once open, it stays open, as with the real one.</summary>
+    public TimeSpan IdleClose { get; init; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>The clock that says when the amp last answered.</summary>
+    public TimeProvider Clock { get; init; } = TimeProvider.System;
+
+    /// <summary>The EQ profiles it has; the first is active.</summary>
+    public IReadOnlyList<EqProfile> EqProfiles
+    {
+        init
+        {
+            _profiles.Clear();
+            _profiles.AddRange(value);
+            _profile = value.Count > 0 ? value[0].Id : null;
+        }
+    }
 
     private readonly SemaphoreSlim _queue = new(1, 1);
     private readonly object _gate = new();
@@ -27,10 +44,15 @@ public sealed class DemoAmp : IAmp
     private DacFilter _filter = DacFilter.Fast;
     private string? _profile = "1";
     private Link _link = Link.Connecting;
+    private bool _known; // it has been reached once: until then, as with the real one, there is nothing to show
     private int _move; // every command but a newer MoveTo ends a move that is under way
     private double _nudge; // what is still to be turned down
     private bool _nudging;
     private double? _riseTo; // where upward turns are heading, until they arrive or something else is asked
+    private double? _heading; // where a move that rises is going, while it goes
+    private bool _portOpen;
+    private DateTimeOffset? _answeredAt;
+    private int _portRound;
     private Home? _home; // how things were before modes were picked, for a second press of a mode
 
     public AmpState State { get; private set; } = new();
@@ -52,6 +74,11 @@ public sealed class DemoAmp : IAmp
     {
         if (after > TimeSpan.Zero) await Task.Delay(after);
         _link = link;
+        if (link == Link.Connected)
+        {
+            _known = true;
+            Answered();
+        }
         Publish();
     }
 
@@ -113,8 +140,11 @@ public sealed class DemoAmp : IAmp
         try
         {
             if (_link != Link.Connected) return;
+            Answered(); // the real one reads the level first
             var output = _output;
             var target = Math.Clamp(Volume.RoundHalf(targetDb), Volume.MinDb, Math.Max(Limits.CeilingOf(output), _level[output]));
+            lock (_gate) _heading = target;
+            Publish();
             while (mine == Volatile.Read(ref _move))
             {
                 var step = Volume.NextStep(_level[output], target - _level[output], Limits.CeilingOf(output));
@@ -123,16 +153,24 @@ public sealed class DemoAmp : IAmp
                 await Task.Delay(step > 0 ? RisePause : Latency);
                 if (mine != Volatile.Read(ref _move)) break;
                 _level[output] += step;
+                Answered();
                 Publish();
             }
         }
-        finally { _queue.Release(); }
+        finally
+        {
+            lock (_gate)
+                if (mine == Volatile.Read(ref _move)) _heading = null;
+            Publish();
+            _queue.Release();
+        }
     }
 
     public Task Hold()
     {
         Interlocked.Increment(ref _move);
-        lock (_gate) _riseTo = null;
+        lock (_gate) (_riseTo, _heading) = (null, null);
+        Publish();
         return Task.CompletedTask;
     }
 
@@ -141,10 +179,11 @@ public sealed class DemoAmp : IAmp
     public Task Select(Output output) => Do(async () =>
     {
         if (output == _output) return;
-        var lowered = await LowerBeforeSwitch(output, Limits.StartOf(output));
+        var cap = Limits.StartOf(output);
+        var lowered = await LowerBeforeSwitch(output, cap);
         await Pause();
         _output = output;
-        if (lowered is { } cap) Tell($"Switched to {Name(output)}", $"Their volume was lowered to {Volume.Format(cap)} dB before the switch.");
+        if (lowered is { } from && cap is { } now) Noticed?.Invoke(Notice.TurnedDown(output, from, now));
     });
 
     public Task Select(Input input) => Do(() => _input = input);
@@ -189,7 +228,8 @@ public sealed class DemoAmp : IAmp
         // Quieter first, on the output we are going to, before it can be heard. Then the EQ: the one
         // step that can be refused, so it comes before anything is switched. Output after that, and
         // louder last.
-        var lowered = await LowerBeforeSwitch(to, target ?? (to == from ? null : Limits.StartOf(to)));
+        var cap = target ?? (to == from ? null : Limits.StartOf(to));
+        var lowered = await LowerBeforeSwitch(to, cap);
         if (mode.ProfileId is { } id)
         {
             if (_profiles.All(p => p.Id != id)) throw new InvalidOperationException($"The amp has no EQ profile {id}.");
@@ -203,7 +243,7 @@ public sealed class DemoAmp : IAmp
         if (mode.Led != Switch.Leave) { await Pause(); _led = mode.Led == Switch.On; }
         Publish();
         if (target is { } goal) await Walk(to, goal);
-        if (target is null && lowered is { } cap) Tell($"Switched to {Name(to)}", $"Their volume was lowered to {Volume.Format(cap)} dB before the switch.");
+        if (target is null && lowered is { } loudBefore && cap is { } quiet) Noticed?.Invoke(Notice.TurnedDown(to, loudBefore, quiet));
     }
 
     /// <summary>
@@ -309,17 +349,18 @@ public sealed class DemoAmp : IAmp
 
     /// <summary>
     /// Turns an output that is not live yet down to <paramref name="cap"/> if it is above it, so that
-    /// nothing is heard at the old level. Returns the cap when it had to do so.
+    /// nothing is heard at the old level. Returns the level it was at when it had to do so.
     /// </summary>
     private async Task<double?> LowerBeforeSwitch(Output output, double? cap)
     {
         if (cap is not { } limit || _level[output] <= limit) return null;
+        var was = _level[output];
         while (_level[output] > limit)
         {
             await Pause();
             _level[output] += Volume.NextStep(_level[output], limit - _level[output], limit);
         }
-        return limit;
+        return was;
     }
 
     private Task Do(Action change) => Do(() => { change(); return Task.CompletedTask; }, pauseFirst: true);
@@ -329,13 +370,14 @@ public sealed class DemoAmp : IAmp
     private async Task Do(Func<Task> work, bool pauseFirst)
     {
         Interlocked.Increment(ref _move);
-        lock (_gate) _riseTo = null;
+        lock (_gate) (_riseTo, _heading) = (null, null);
         await _queue.WaitAsync();
         try
         {
             if (_link != Link.Connected) return;
             if (pauseFirst) await Pause();
             await work();
+            Answered();
         }
         catch (InvalidOperationException refused)
         {
@@ -350,9 +392,29 @@ public sealed class DemoAmp : IAmp
 
     private Task Pause() => Latency > TimeSpan.Zero ? Task.Delay(Latency) : Task.CompletedTask;
 
-    private void Tell(string title, string text) => Noticed?.Invoke(new Notice(NoticeKind.Info, title, text));
+    /// <summary>The amp has answered: its port is open, and is given back after <see cref="IdleClose"/> of quiet.</summary>
+    private void Answered()
+    {
+        int round;
+        lock (_gate)
+        {
+            _answeredAt = Clock.GetUtcNow();
+            _portOpen = true;
+            round = ++_portRound;
+        }
+        if (IdleClose > TimeSpan.Zero) _ = CloseLater();
 
-    private static string Name(Output output) => output == Output.Headphones ? "headphones" : "speakers";
+        async Task CloseLater()
+        {
+            await Task.Delay(IdleClose);
+            lock (_gate)
+            {
+                if (round != _portRound) return;
+                _portOpen = false;
+            }
+            Publish();
+        }
+    }
 
     private AmpState Snapshot()
     {
@@ -362,16 +424,19 @@ public sealed class DemoAmp : IAmp
             Firmware = "demo",
             Output = _output,
             Input = _input,
-            HeadphonesDb = _level[Output.Headphones],
-            SpeakersDb = _level[Output.Speakers],
+            HeadphonesDb = _known ? _level[Output.Headphones] : null,
+            SpeakersDb = _known ? _level[Output.Speakers] : null,
             Muted = _muted[_output],
             Loudness = _loudness[_output],
             Crossfeed = _crossfeed[_output],
             Led = _led,
             Filter = _filter,
-            Profiles = _profiles,
-            ActiveProfile = _profile,
+            Profiles = _known ? _profiles : [],
+            ActiveProfile = _known ? _profile : null,
+            PortOpen = _link == Link.Connected && _portOpen,
+            ReadAt = _link == Link.Connected && _portOpen ? null : _answeredAt,
         };
+        if (_heading is { } heading && heading > _level[_output] + 0.25) state = state with { RisingTo = Math.Min(heading, Math.Max(Limits.CeilingOf(_output), _level[_output])) };
         return state with { BackFrom = _home is { } home && home.IsAlive(state, Limits) ? home.Via : null };
     }
 
